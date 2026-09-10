@@ -50,12 +50,18 @@ def scriptLines(*args, env=None):
 tokenize_regex_D = re.compile(rb'''((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|[^\w-])+)([\w-]+)?''')
 tokenize_regex = re.compile(rb'''((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|\W)+)(\w+)?''')
 
+def tokenize(data, family):
+    r = tokenize_regex_D if family == 'D' else tokenize_regex
+    pos = 0
+    for m in r.finditer(data):
+        # A word at the start of the file is returned with the first separator
+        yield data[pos:m.start()] + m.group(1)
+        yield m.group(4) or b''
+        pos = m.end()
+
 def tokenizeFile(ver, file, family, env=None):
     data = script('get-file', ver, file, env=env).replace(b'\n', b'\001')
-    r = tokenize_regex_D if family == 'D' else tokenize_regex
-    for k in r.findall(data):
-        yield k[0]
-        yield k[3]
+    yield from tokenize(data, family)
 
 def unescape(bstr):
     subs = (

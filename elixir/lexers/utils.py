@@ -1,6 +1,7 @@
-import re
 import enum
+import re
 from collections import namedtuple
+
 
 # Supported token types
 class TokenType(enum.Enum):
@@ -28,7 +29,7 @@ def match_token(ctx, pattern, token_type):
     else:
         span = match.span()
         result = Token(token_type, ctx.code[span[0]:span[1]], span, ctx.line)
-        ctx.pos = span[1] 
+        ctx.pos = span[1]
         ctx.line += result.token.count('\n')
         return result, ctx
 
@@ -60,59 +61,26 @@ def token_from_string(ctx, match, token_type):
     ctx.line = ctx.line+result.token.count('\n')
     return result, ctx
 
-# Interface class that allows to match only if certian conditions,
-# hard to express in regex, are true
-class Matcher:
-    def update_after_match(self, code: str, pos: int, line: int, token: Token) -> None:
-        pass
-
-    def match(self, code: str, pos: int, line: int) -> None | re.Match:
-        pass
-
-# Match token only if it's the first token in line (skipping whitespace)
-class FirstInLine(Matcher):
+# Matches a token only if it's the first token in line (skipping whitespace)
+class FirstInLine:
     whitespace = re.compile(r'\s*')
 
     def __init__(self, regex):
         self.rule = re.compile(regex, flags=re.MULTILINE)
-        self.first_in_line = True
 
-    def update_after_match(self, code, pos, line, token):
-        # first token is always first in line
-        if pos == 0:
-            self.first_in_line = True
-            return
-
-        # check if matched token contains a newline
-        newline_pos = code.rfind('\n', token.span[0], token.span[1])
-
-        # if it doesn't contain a newline, check the part after newline
-        if newline_pos != -1:
-            post_newline_tok = code[newline_pos+1:token.span[1]]
-
-            # if part after newline contains only whitespace (or nothing), the next token is first in line
-            if self.whitespace.fullmatch(post_newline_tok):
-                self.first_in_line = True
-        # if currently matched is the first in line, and only contains whitespace,
-        # the next token also counts as first in line
-        elif self.first_in_line and self.whitespace.fullmatch(code, token.span[0], token.span[1]):
-            self.first_in_line = True
-        # otherwise reset first in line marker
-        else:
-            self.first_in_line = False
-
-    def match(self, code, pos, line):
-        if self.first_in_line:
+    def match(self, code: str, pos: int, line: int) -> None | re.Match:
+        # Keep this stateless, lexer rules are shared between threads
+        newline_pos = code.rfind('\n', 0, pos)
+        if self.whitespace.fullmatch(code, newline_pos + 1, pos):
             return self.rule.match(code, pos)
 
 class LexerContext:
-    def __init__(self, code, pos, line, filter_tokens):
+    def __init__(self, code, pos, line):
         self.code = code
         self.pos = pos
         self.line = line
-        self.filter_tokens = filter_tokens
 
-def simple_lexer(rules, code, filter_tokens=None):
+def simple_lexer(rules, code):
     if len(code) == 0:
         return
 
@@ -121,7 +89,6 @@ def simple_lexer(rules, code, filter_tokens=None):
         code += '\n'
 
     rules_compiled = []
-    after_match_hooks = []
 
     # compile rules
     for rule, action in rules:
@@ -131,17 +98,9 @@ def simple_lexer(rules, code, filter_tokens=None):
         # rules can also be callables
         elif callable(rule):
             rules_compiled.append((rule, action))
-        # rules can also be matchers - matchers get more information during parsing,
-        # that information can stored in their state
-        elif isinstance(rule, Matcher):
+        # rules can also be matchers - matchers get more information during parsing
+        elif isinstance(rule, FirstInLine):
             rules_compiled.append((rule.match, action))
-            after_match_hooks.append(rule.update_after_match)
-
-    # helper function that calls hooks before yielding
-    def yield_token(to_yield):
-        for hook in after_match_hooks:
-            hook(code, pos, line, to_yield)
-        return to_yield
 
     pos = 0
     line = 1
@@ -159,22 +118,16 @@ def simple_lexer(rules, code, filter_tokens=None):
                 rule_matched = True
 
                 if isinstance(action, TokenType):
-                    # only parse tokens of interest - slices apparently copy
-                    if filter_tokens is None or action in filter_tokens:
-                        token = code[span[0]:span[1]]
-                    else:
-                        token = None
-
-                    token_obj = Token(action, token, span, line)
-                    yield yield_token(token_obj)
+                    token_obj = Token(action, code[span[0]:span[1]], span, line)
+                    yield token_obj
                     line += code.count('\n', span[0], span[1])
                     pos = span[1]
                     break
                 elif callable(action):
                     last_token = None
-                    for token in action(LexerContext(code, pos, line, filter_tokens), match):
+                    for token in action(LexerContext(code, pos, line), match):
                         last_token = token
-                        yield yield_token(token)
+                        yield token
 
                     if last_token is not None:
                         pos = last_token.span[1]
@@ -189,7 +142,7 @@ def simple_lexer(rules, code, filter_tokens=None):
         # to decide whether to quit or continue
         if not rule_matched:
             token = Token(TokenType.ERROR, code[pos], (pos, pos+1), line)
-            yield yield_token(token)
+            yield token
             if code[pos] == '\n':
                 line += 1
             pos += 1

@@ -22,6 +22,7 @@
 # Throughout, an "idx" is the sequential number associated with a blob.
 # This is different from that blob's Git hash.
 
+import os
 import sys
 from sys import argv
 from threading import Thread, Lock, Event, Condition
@@ -314,7 +315,7 @@ class UpdateRefs(Thread):
                 hash = db.hash.get(idx)
                 filename = file_paths[idx].decode()
 
-            family = lib.getFileFamily(filename)
+            family = lib.getFileFamily(os.path.basename(filename))
             if family == None: continue
 
             lexer = get_lexer(filename, project)

@@ -1,8 +1,18 @@
 import re
 
 from . import shared
-from .utils import TokenType, simple_lexer, FirstInLine, split_by_groups, regex_concat, token_from_string, token_from_match, \
-        regex_or, match_token, Token
+from .utils import (
+    FirstInLine,
+    Token,
+    TokenType,
+    match_token,
+    regex_concat,
+    regex_or,
+    simple_lexer,
+    split_by_groups,
+    token_from_match,
+    token_from_string,
+)
 
 # Lexers used to extract possible references from source files
 # Design inspired by Pygments lexers interface
@@ -33,8 +43,8 @@ class CLexer:
     def __init__(self, code):
         self.code = code
 
-    def lex(self, **kwargs):
-        return simple_lexer(self.rules, self.code, **kwargs)
+    def lex(self):
+        return simple_lexer(self.rules, self.code)
 
 
 # https://www.devicetree.org/specifications/
@@ -65,7 +75,7 @@ class DTSLexer:
     dts_property_assignment = f'({ dts_property_name })' + r'(\s*)(=)'
     dts_property_empty = f'({ dts_property_name })' + r'(\s*)(;)'
 
-    dts_directive = r'/[a-zA-Z0-9-]+/';
+    dts_directive = r'/[a-zA-Z0-9-]+/'
     dts_delete_node = regex_concat(r'/delete-node/\s+', dts_node_name)
     dts_delete_property = regex_concat(r'/delete-property/\s+', dts_property_name)
 
@@ -99,7 +109,7 @@ class DTSLexer:
             else:
                 part_match = path_part_matcher.match(path, strpos)
                 if part_match is None:
-                    token, _ = token_from_string(ctx, TokenType.ERROR, '')
+                    token, _ = token_from_string(ctx, '', TokenType.ERROR)
                     yield token
                     return None
 
@@ -142,8 +152,8 @@ class DTSLexer:
     def __init__(self, code):
         self.code = code
 
-    def lex(self, **kwargs):
-        return simple_lexer(self.rules, self.code, **kwargs)
+    def lex(self):
+        return simple_lexer(self.rules, self.code)
 
 
 # https://www.kernel.org/doc/html/next/kbuild/kconfig-language.html#kconfig-syntax
@@ -161,7 +171,7 @@ class KconfigLexer:
     # other perhaps interesting identifiers
     kconfig_minor_identifier = r'[a-zA-Z0-9_/][a-zA-Z0-9_/.-]*'
     kconfig_punctuation = r'[|&!=$()/_.+<>,-]'
-    kconfig_number = f'[0-9]+' # TODO does not handle hex numbers
+    kconfig_number = '[0-9]+' # TODO does not handle hex numbers
 
     # NOTE no identifiers are parsed out of KConfig help texts now, this changes the
     # old behavior
@@ -276,6 +286,7 @@ class GasLexer:
         'nios2': (r'#',),
         'openrisc': (r'#',),
         'powerpc': (r'#',),
+        'riscv': (r'#',),
         's390': (r'#',),
         'xtensa': (r'#',),
         'microblaze': (r'#',),
@@ -370,7 +381,6 @@ class MakefileLexer:
     # NOTE same as in KConfig, we only care about screaming case names
     make_identifier = r'[A-Z0-9_]+'
     make_minor_identifier = r'[a-zA-Z0-9_][a-zA-Z0-9-_]*'
-    make_variable = r'(\$\([a-zA-Z0-9_-]\)|\$\{[a-zA-Z0-9_-]\})'
     make_single_quote_string = r"'*?'"
     make_string = f'(({ make_single_quote_string })|({ shared.double_quote_string_with_escapes }))'
     make_escape = r'\\[#"\']'

@@ -1,13 +1,15 @@
-from .utils import regex_or, regex_concat
+from .utils import regex_concat, regex_or
 
 # Regexes shared between lexers
 
 whitespace = r'\s+'
 
-# Building block for comments that start with a character and go until the end of the line
+# Building block for comments that start with a character and go until the end of the line.
 singleline_comment_with_escapes_base = r'(\\\s*\n|[^\n])*\n'
 
-slash_star_multline_comment = r'/\*(.|\s)*?\*/'
+# The alternatives must not overlap, here and in strings below: backtracking
+# would be exponential if the end is missing, as in linux 2.1.25 cs89x0.c
+slash_star_multline_comment = r'/\*(?:[^*]|\*(?!/))*?\*/'
 double_slash_singleline_comment = r'//' + singleline_comment_with_escapes_base
 common_slash_comment = regex_or(slash_star_multline_comment, double_slash_singleline_comment)
 
@@ -23,9 +25,9 @@ c_preproc_warning_and_error = r'#\s*(warning|error)\s(\\\s*\n|[^\n])*\n'
 c_preproc_other = r'#\s*[a-z]+'
 c_preproc_ignore = regex_or(c_preproc_include, c_preproc_warning_and_error, c_preproc_other)
 
-# \, any amount of whitespace, newline or any character that's not backslash newline or a quote, any escaped character
-double_quote_string_with_escapes = r'"(\\\s*\n|[^\\"\n]|\\(.|\s))*?"'
-single_quote_string_with_escapes = r"'(\\\s*\n|[^\\'\n]|\\(.|\s))*?'"
+# Any plain character, escaped character or line continuation
+double_quote_string_with_escapes = r'"(?:[^\\"\n]|\\[^\n]|\\\s*\n)*?"'
+single_quote_string_with_escapes = r"'(?:[^\\'\n]|\\[^\n]|\\\s*\n)*?'"
 
 common_string_and_char = regex_or(double_quote_string_with_escapes, single_quote_string_with_escapes)
 
