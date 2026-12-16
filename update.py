@@ -29,7 +29,7 @@ from threading import Thread, Lock, Event, Condition
 
 from elixir.lexers import TokenType
 import elixir.lib as lib
-from elixir.lib import script, scriptLines
+from elixir import parse, projects, repo
 import elixir.data as data
 from elixir.data import PathList
 from elixir.project_utils import get_lexer
@@ -37,7 +37,13 @@ from find_compatible_dts import FindCompatibleDTS
 
 verbose = False
 
-dts_comp_support = int(script('dts-comp'))
+project = lib.currentProject()
+repo_dir = lib.getRepoDir()
+
+if project not in projects.PROJECTS:
+    sys.exit(f'{project}: unknown project, add it to elixir/projects.py')
+
+dts_comp_support = int(projects.PROJECTS[project].dts_comp)
 
 compatibles_parser = FindCompatibleDTS()
 
@@ -113,11 +119,10 @@ class UpdateIds(Thread):
             idx = 0
 
         # Get blob hashes and associated file names (without path)
-        blobs = scriptLines('list-blobs', '-f', tag)
+        blobs = repo.list_blobs(repo_dir, tag)
 
         new_idxes = []
-        for blob in blobs:
-            hash, filename = blob.split(b' ',maxsplit=1)
+        for hash, filename, _ in blobs:
             with blobs_lock:
                 blob_exist = db.blob.exists(hash)
                 if not blob_exist:
@@ -171,11 +176,10 @@ class UpdateVersions(Thread):
         global blobs_lock, file_paths
 
         # Get blob hashes and associated file paths
-        blobs = scriptLines('list-blobs', '-p', tag)
+        blobs = repo.list_blobs(repo_dir, tag)
         buf = []
 
-        for blob in blobs:
-            hash, path = blob.split(b' ', maxsplit=1)
+        for hash, _, path in blobs:
             with blobs_lock:
                 idx = db.blob.get(hash)
             buf.append((idx, path))
@@ -193,6 +197,31 @@ class UpdateVersions(Thread):
             if verbose:
                 print(f"Tag {tag}: adding #{idx} {path}")
         db.vers.put(tag, obj, sync=True)
+
+
+# Files per ctags run
+CHUNK_SIZE = 200
+
+# Yields lists of (idx, blob, filename, family)
+def blob_chunks(idxes, name, counters):
+    chunk = []
+    for idx in idxes:
+        if idx % 1000 == 0: progress(name + ': ' + str(idx), counters[0])
+
+        with hash_file_lock:
+            hash = db.hash.get(idx)
+            filename = db.file.get(idx)
+
+        family = lib.getFileFamily(filename)
+        if family in [None, 'M']: continue
+
+        chunk.append((idx, repo.get_blob(repo_dir, hash), filename, family))
+        if len(chunk) == CHUNK_SIZE:
+            yield chunk
+            chunk = []
+
+    if chunk:
+        yield chunk
 
 
 def generate_defs_caches():
@@ -239,39 +268,35 @@ class UpdateDefs(Thread):
     def update_definitions(self, idxes):
         global hash_file_lock, defs_lock, tags_defs
 
-        for idx in idxes:
-            if idx % 1000 == 0: progress('defs: ' + str(idx), tags_defs[0])
+        for chunk in blob_chunks(idxes, 'defs', tags_defs):
+            chunk_lines = parse.parse_defs(
+                [(blob, filename, family) for _, blob, filename, family in chunk])
 
-            with hash_file_lock:
-                hash = db.hash.get(idx)
-                filename = db.file.get(idx)
-
-            family = lib.getFileFamily(filename)
-            if family in [None, 'M']: continue
-
-            lines = scriptLines('parse-defs', hash, filename, family)
-
-            with defs_lock:
-                for l in lines:
-                    ident, type, line = l.split(b' ')
-                    type = type.decode()
-                    line = int(line.decode())
-
-                    defs_idxes[idx*idx_key_mod + line] = ident
-
-                    if db.defs.exists(ident):
-                        obj = db.defs.get(ident)
-                    elif lib.isIdent(ident):
-                        obj = data.DefList()
-                    else:
-                        continue
-
-                    obj.append(idx, type, line, family)
-                    if verbose:
-                        print(f"def {type} {ident} in #{idx} @ {line}")
-                    db.defs.put(ident, obj)
+            for (idx, _, _, family), lines in zip(chunk, chunk_lines):
+                self.store_definitions(idx, family, lines)
 
         generate_defs_caches()
+
+    def store_definitions(self, idx, family, lines):
+        with defs_lock:
+            for l in lines:
+                ident, type, line = l.split(b' ')
+                type = type.decode()
+                line = int(line.decode())
+
+                defs_idxes[idx*idx_key_mod + line] = ident
+
+                if db.defs.exists(ident):
+                    obj = db.defs.get(ident)
+                elif lib.isIdent(ident):
+                    obj = data.DefList()
+                else:
+                    continue
+
+                obj.append(idx, type, line, family)
+                if verbose:
+                    print(f"def {type} {ident} in #{idx} @ {line}")
+                db.defs.put(ident, obj)
 
 
 class UpdateRefs(Thread):
@@ -322,10 +347,11 @@ class UpdateRefs(Thread):
             if lexer is None:
                 continue
 
+            blob = repo.get_blob(repo_dir, hash)
             try:
-                code = script('get-blob', hash).decode()
+                code = blob.decode()
             except UnicodeDecodeError:
-                code = script('get-blob', hash).decode('raw_unicode_escape')
+                code = blob.decode('raw_unicode_escape')
 
             prefix = b''
             # Kconfig values are saved as CONFIG_<value>
@@ -399,31 +425,27 @@ class UpdateDocs(Thread):
     def update_doc_comments(self, idxes):
         global hash_file_lock, docs_lock, tags_docs
 
-        for idx in idxes:
-            if idx % 1000 == 0: progress('docs: ' + str(idx), tags_docs[0])
+        for chunk in blob_chunks(idxes, 'docs', tags_docs):
+            chunk_lines = parse.parse_docs([blob for _, blob, _, _ in chunk])
 
-            with hash_file_lock:
-                hash = db.hash.get(idx)
-                filename = db.file.get(idx)
+            for (idx, _, _, family), lines in zip(chunk, chunk_lines):
+                self.store_doc_comments(idx, family, lines)
 
-            family = lib.getFileFamily(filename)
-            if family in [None, 'M']: continue
+    def store_doc_comments(self, idx, family, lines):
+        with docs_lock:
+            for l in lines:
+                ident, line = l.split(b' ')
+                line = int(line.decode())
 
-            lines = scriptLines('parse-docs', hash, filename)
-            with docs_lock:
-                for l in lines:
-                    ident, line = l.split(b' ')
-                    line = int(line.decode())
+                if db.docs.exists(ident):
+                    obj = db.docs.get(ident)
+                else:
+                    obj = data.RefList()
 
-                    if db.docs.exists(ident):
-                        obj = db.docs.get(ident)
-                    else:
-                        obj = data.RefList()
-
-                    obj.append(idx, str(line), family)
-                    if verbose:
-                        print(f"doc: {ident} in #{idx} @ {line}")
-                    db.docs.put(ident, obj)
+                obj.append(idx, str(line), family)
+                if verbose:
+                    print(f"doc: {ident} in #{idx} @ {line}")
+                db.docs.put(ident, obj)
 
 
 class UpdateComps(Thread):
@@ -470,7 +492,7 @@ class UpdateComps(Thread):
             family = lib.getFileFamily(filename)
             if family in [None, 'K', 'M']: continue
 
-            lines = compatibles_parser.run(scriptLines('get-blob', hash), family)
+            lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps = {}
             for l in lines:
                 ident, line = l.split(' ')
@@ -537,7 +559,7 @@ class UpdateCompsDocs(Thread):
                 hash = db.hash.get(idx)
 
             family = 'B'
-            lines = compatibles_parser.run(scriptLines('get-blob', hash), family)
+            lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps_docs = {}
             with comps_lock:
                 for l in lines:
@@ -601,13 +623,19 @@ quo, rem = divmod(rem, 2)
 num_th_defs += quo
 num_th_refs += quo + rem
 
+versions, unknown_tags = projects.get_versions(
+    project, [lib.decode(tag) for tag in repo.git_lines(repo_dir, 'tag')])
+
+for tag in unknown_tags:
+    print(f'{project} - warning: skipping unknown tag {tag}, see elixir/projects.py')
+
+# Oldest first
 tag_buf = []
-for tag in scriptLines('list-tags'):
-    if not db.vers.exists(tag):
-        tag_buf.append(tag)
+for version in reversed(versions):
+    if not any(db.vers.exists(key) for key in version.db_keys):
+        tag_buf.append(version.tag.encode())
 
 num_tags = len(tag_buf)
-project = lib.currentProject()
 
 print(project + ' - found ' + str(num_tags) + ' new tags')
 
