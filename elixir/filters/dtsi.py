@@ -1,6 +1,7 @@
 import re
 from .utils import Filter, FilterContext, encode_number, decode_number, extension_matches
 
+
 # Filters for dts includes as follows:
 # Replaces include directives in dts/dtsi files with links to source
 # /include/ "file"
@@ -11,20 +12,18 @@ class DtsiFilter(Filter):
         self.dtsi = []
 
     def check_if_applies(self, ctx) -> bool:
-        return super().check_if_applies(ctx) and \
-                extension_matches(ctx.filepath, {'dts', 'dtsi'})
+        return super().check_if_applies(ctx) and extension_matches(ctx.filepath, {"dts", "dtsi"})
 
     def transform_raw_code(self, ctx, code: str) -> str:
         def keep_dtsi(m):
             self.dtsi.append(m.group(3))
-            return f'{ m.group(1) }/include/{ m.group(2) }"__KEEPDTSI__{ encode_number(len(self.dtsi)) }"'
+            return f'{m.group(1)}/include/{m.group(2)}"__KEEPDTSI__{encode_number(len(self.dtsi))}"'
 
-        return re.sub(r'^(\s*)/include/(\s*)\"(.*?)\"', keep_dtsi, code, flags=re.MULTILINE)
+        return re.sub(r"^(\s*)/include/(\s*)\"(.*?)\"", keep_dtsi, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_dtsi(m):
             w = self.dtsi[decode_number(m.group(1)) - 1]
-            return f'<a href="{ ctx.get_relative_source_url(w) }">{ w }</a>'
+            return f'<a href="{ctx.get_relative_source_url(w)}">{w}</a>'
 
-        return re.sub('__KEEPDTSI__([A-J]+)', replace_dtsi, html, flags=re.MULTILINE)
-
+        return re.sub("__KEEPDTSI__([A-J]+)", replace_dtsi, html, flags=re.MULTILINE)

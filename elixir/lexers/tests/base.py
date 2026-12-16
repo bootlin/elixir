@@ -8,11 +8,13 @@ class LexerTest(unittest.TestCase):
     def verify_positions(self, code, tokens):
         last_token = None
         for t in tokens:
-            if code[t.span[0]:t.span[1]] != t.token:
-                self.fail(f"token {t} span != code span {code[t.span[0]:t.span[1]].encode()}")
+            if code[t.span[0] : t.span[1]] != t.token:
+                self.fail(f"token {t} span != code span {code[t.span[0] : t.span[1]].encode()}")
 
             if last_token is not None and last_token.span[1] != t.span[0]:
-                self.fail(f"token does not start where the previous token ends. prev: {last_token}, next: {t}")
+                self.fail(
+                    f"token does not start where the previous token ends. prev: {last_token}, next: {t}"
+                )
             elif last_token is None and t.span[0] != 0:
                 self.fail(f"first token does not start at zero: {t}")
 
@@ -23,7 +25,7 @@ class LexerTest(unittest.TestCase):
 
     # Checks if each token is in the claimed line of code
     def verify_lines(self, code, tokens):
-        lines = [""] + code.split("\n") # zero line is emtpy
+        lines = [""] + code.split("\n")  # zero line is emtpy
         last_line_number = None
         last_line_contents_left = None
         for t in tokens:
@@ -35,8 +37,12 @@ class LexerTest(unittest.TestCase):
                 self.fail(f"nothing left in line {t.line} for {t.token} {t}")
 
             newline_count = t.token.count("\n")
-            all_token_lines = last_line_contents_left + "\n" + \
-                    "\n".join([lines[i] for i in range(t.line+1, t.line+newline_count+1)]) + "\n"
+            all_token_lines = (
+                last_line_contents_left
+                + "\n"
+                + "\n".join([lines[i] for i in range(t.line + 1, t.line + newline_count + 1)])
+                + "\n"
+            )
             token_pos_in_lines = all_token_lines.find(t.token)
             if token_pos_in_lines == -1:
                 self.fail(f"token {t.token} not found in line {t.line}: {all_token_lines.encode()}")
@@ -66,4 +72,3 @@ class LexerTest(unittest.TestCase):
             for t in tokens:
                 print(t, end=",\n")
             raise e
-

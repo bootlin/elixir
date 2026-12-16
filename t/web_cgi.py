@@ -20,10 +20,10 @@ from wsgiref.handlers import CGIHandler
 from elixir.web import application
 
 # Falcon needs the standard CGI variables
-parts = urlsplit(os.environ.get('REQUEST_URI', '/'))
+parts = urlsplit(os.environ.get("REQUEST_URI", "/"))
 
-os.environ['REQUEST_METHOD'] = 'GET'
-os.environ['PATH_INFO'] = unquote(parts.path)
-os.environ['QUERY_STRING'] = parts.query
+os.environ["REQUEST_METHOD"] = "GET"
+os.environ["PATH_INFO"] = unquote(parts.path)
+os.environ["QUERY_STRING"] = parts.query
 
 CGIHandler().run(application)

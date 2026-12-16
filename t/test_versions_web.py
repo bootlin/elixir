@@ -115,28 +115,38 @@ def site(tmp_path, monkeypatch):
         (
             "llvm",
             ["llvmorg-1.0.0", "llvmorg-23.1.8", "llvmorg-24.1.0-rc1", "llvmorg-25-init"],
-            "23.1.8", "24.1.0-rc1",
+            "23.1.8",
+            "24.1.0-rc1",
         ),
         (
-            "mesa", ["mesa-6.4.1", "mesa-26.3.2", "mesa-27.0.0-rc1", "useful"],
-            "26.3.2", "27.0.0-rc1",
+            "mesa",
+            ["mesa-6.4.1", "mesa-26.3.2", "mesa-27.0.0-rc1", "useful"],
+            "26.3.2",
+            "27.0.0-rc1",
         ),
         (
             "glibc",
             ["glibc-2.44", "glibc-2.44.9000", "cvs/start", "changelog-ends-here"],
-            "2.44", "2.44",
+            "2.44",
+            "2.44",
         ),
         (
-            "amazon-freertos", ["v1.4.9", "202012.01", "202203.00", "20210526_Archive"],
-            "202203.00", "202203.00",
+            "amazon-freertos",
+            ["v1.4.9", "202012.01", "202203.00", "20210526_Archive"],
+            "202203.00",
+            "202203.00",
         ),
         (
-            "grub", ["grub-2.12", "grub-2.14-rc1", "grub-2.13-beta1"],
-            "2.12", "2.14-rc1",
+            "grub",
+            ["grub-2.12", "grub-2.14-rc1", "grub-2.13-beta1"],
+            "2.12",
+            "2.14-rc1",
         ),
         (
-            "op-tee", ["9.0.0", "10.0.0", "10.1.0-rc1"],
-            "10.0.0", "10.1.0-rc1",
+            "op-tee",
+            ["9.0.0", "10.0.0", "10.1.0-rc1"],
+            "10.0.0",
+            "10.1.0-rc1",
         ),
     ],
 )
@@ -183,9 +193,7 @@ def test_old_urls_redirect_to_the_name(site, project, tag, key, name):
     for old in {tag, key}:
         old_url = f"/{project}/{old.replace('/', '%2F')}"
         assert site.location(f"{old_url}/source") == f"{url}/source"
-        assert site.location(f"{old_url}/source/Makefile?raw=1") == (
-            f"{url}/source/Makefile?raw=1"
-        )
+        assert site.location(f"{old_url}/source/Makefile?raw=1") == (f"{url}/source/Makefile?raw=1")
         assert site.location(f"{old_url}/C/ident/main") == f"{url}/C/ident/main"
 
     page = site.get(f"{url}/source")
@@ -267,8 +275,15 @@ def test_menu(site):
 def test_menu_groups_by_name(site):
     site.add_project(
         "arm-trusted-firmware",
-        ["v2.14.0", "v2.14-rc0", "lts-v2.14.9", "lts-v2.14.10", "lts-test",
-         "sandbox/lts-v2.14.1-20260204T1552", "arm_cca_v0.1"],
+        [
+            "v2.14.0",
+            "v2.14-rc0",
+            "lts-v2.14.9",
+            "lts-v2.14.10",
+            "lts-test",
+            "sandbox/lts-v2.14.1-20260204T1552",
+            "arm_cca_v0.1",
+        ],
     )
     assert site.sidebar("/arm-trusted-firmware/v2.14.0/source") == [
         "v2",

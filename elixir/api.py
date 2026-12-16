@@ -28,40 +28,42 @@ from .query import get_query
 from .lib import validFamily
 from .web_utils import validate_version
 
+
 class ApiIdentGetterResource:
     def on_get(self, req, resp, project, ident):
-        version = validate_version(req.get_param('version'))
+        version = validate_version(req.get_param("version"))
         if version is None:
-            raise falcon.HTTPInvalidParam('', 'version')
+            raise falcon.HTTPInvalidParam("", "version")
 
-        family = req.get_param('family')
+        family = req.get_param("family")
         if not validFamily(family):
-            family = 'C'
+            family = "C"
 
         query = get_query(req.context.config.project_dir, project)
         if not query:
             resp.status = falcon.HTTP_NOT_FOUND
             return
 
-        if version in ('latest', 'latest-rc'):
-            rc = version == 'latest-rc'
+        if version in ("latest", "latest-rc"):
+            rc = version == "latest-rc"
             version = query.get_latest_version(rc=rc)
         else:
             version = query.get_version_name(version)
 
         if version is None:
             query.close()
-            raise falcon.HTTPNotFound(title='Unknown version')
+            raise falcon.HTTPNotFound(title="Unknown version")
 
-        symbol_definitions, symbol_references, symbol_doccomments, _ = query.search_ident(version, ident, family)
+        symbol_definitions, symbol_references, symbol_doccomments, _ = query.search_ident(
+            version, ident, family
+        )
 
         resp.status = falcon.HTTP_200
         resp.content_type = falcon.MEDIA_JSON
         resp.media = {
-            'definitions': [sym.__dict__ for sym in symbol_definitions],
-            'references': [sym.__dict__ for sym in symbol_references],
-            'documentations': [sym.__dict__ for sym in symbol_doccomments]
+            "definitions": [sym.__dict__ for sym in symbol_definitions],
+            "references": [sym.__dict__ for sym in symbol_references],
+            "documentations": [sym.__dict__ for sym in symbol_doccomments],
         }
 
         query.close()
-

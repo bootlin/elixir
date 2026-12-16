@@ -26,9 +26,7 @@ from threading import local
 
 
 def git(repo_dir, *args):
-    p = subprocess.run(
-        ("git",) + args, cwd=repo_dir, stdout=subprocess.PIPE, check=True
-    )
+    p = subprocess.run(("git",) + args, cwd=repo_dir, stdout=subprocess.PIPE, check=True)
     return p.stdout
 
 

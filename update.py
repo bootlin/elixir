@@ -41,7 +41,7 @@ project = lib.currentProject()
 repo_dir = lib.getRepoDir()
 
 if project not in projects.PROJECTS:
-    sys.exit(f'{project}: unknown project, add it to elixir/projects.py')
+    sys.exit(f"{project}: unknown project, add it to elixir/projects.py")
 
 dts_comp_support = int(projects.PROJECTS[project].dts_comp)
 
@@ -53,22 +53,22 @@ db = data.DB(lib.getDataDir(), readonly=False, shared=True, dtscomp=dts_comp_sup
 cpu = 10
 threads_list = []
 
-hash_file_lock = Lock() # Lock for db.hash and db.file
-blobs_lock = Lock() # Lock for db.blobs
-defs_lock = Lock() # Lock for db.defs
-refs_lock = Lock() # Lock for db.refs
-docs_lock = Lock() # Lock for db.docs
-comps_lock = Lock() # Lock for db.comps
-comps_docs_lock = Lock() # Lock for db.comps_docs
-tag_ready = Condition() # Waiting for new tags
+hash_file_lock = Lock()  # Lock for db.hash and db.file
+blobs_lock = Lock()  # Lock for db.blobs
+defs_lock = Lock()  # Lock for db.defs
+refs_lock = Lock()  # Lock for db.refs
+docs_lock = Lock()  # Lock for db.docs
+comps_lock = Lock()  # Lock for db.comps
+comps_docs_lock = Lock()  # Lock for db.comps_docs
+tag_ready = Condition()  # Waiting for new tags
 
-new_idxes = [] # (new idxes, Event idxes ready, Event defs ready, Event comps ready, Event vers ready)
-bindings_idxes = [] # DT bindings documentation files
+new_idxes = []  # (new idxes, Event idxes ready, Event defs ready, Event comps ready, Event vers ready)
+bindings_idxes = []  # DT bindings documentation files
 idx_key_mod = 1000000
-defs_idxes = {} # Idents definitions stored with (idx*idx_key_mod + line) as the key.
+defs_idxes = {}  # Idents definitions stored with (idx*idx_key_mod + line) as the key.
 file_paths = {}
 
-tags_done = False # True if all tags have been added to new_idxes
+tags_done = False  # True if all tags have been added to new_idxes
 
 # Progress variables [tags, finished threads]
 tags_defs = [0, 0]
@@ -82,6 +82,7 @@ tags_comps_lock = Lock()
 tags_comps_docs = [0, 0]
 tags_comps_docs_lock = Lock()
 
+
 class UpdateIds(Thread):
     def __init__(self, tag_buf):
         Thread.__init__(self, name="UpdateIdsElixir")
@@ -92,13 +93,14 @@ class UpdateIds(Thread):
         self.index = 0
 
         for tag in self.tag_buf:
-
             new_idxes.append((self.update_blob_ids(tag), Event(), Event(), Event(), Event()))
 
-            progress('ids: ' +  tag.decode() + ': ' + str(len(new_idxes[self.index][0])) +
-                        ' new blobs', self.index+1)
+            progress(
+                "ids: " + tag.decode() + ": " + str(len(new_idxes[self.index][0])) + " new blobs",
+                self.index + 1,
+            )
 
-            new_idxes[self.index][1].set() # Tell that the tag is ready
+            new_idxes[self.index][1].set()  # Tell that the tag is ready
 
             self.index += 1
 
@@ -107,14 +109,14 @@ class UpdateIds(Thread):
                 tag_ready.notify_all()
 
         tags_done = True
-        progress('ids: Thread finished', self.index)
+        progress("ids: Thread finished", self.index)
 
     def update_blob_ids(self, tag):
 
         global hash_file_lock, blobs_lock
 
-        if db.vars.exists('numBlobs'):
-            idx = db.vars.get('numBlobs')
+        if db.vars.exists("numBlobs"):
+            idx = db.vars.get("numBlobs")
         else:
             idx = 0
 
@@ -137,7 +139,7 @@ class UpdateIds(Thread):
                 if verbose:
                     print(f"New blob #{idx} {hash}:{filename}")
                 idx += 1
-        db.vars.put('numBlobs', idx)
+        db.vars.put("numBlobs", idx)
         return new_idxes
 
 
@@ -160,17 +162,17 @@ class UpdateVersions(Thread):
 
             tag = self.tag_buf[index]
 
-            new_idxes[index][1].wait() # Make sure the tag is ready
+            new_idxes[index][1].wait()  # Make sure the tag is ready
 
             self.update_versions(tag)
 
-            new_idxes[index][4].set() # Tell that UpdateVersions processed the tag
+            new_idxes[index][4].set()  # Tell that UpdateVersions processed the tag
 
-            progress('vers: ' + tag.decode() + ' done', index+1)
+            progress("vers: " + tag.decode() + " done", index + 1)
 
             index += 1
 
-        progress('vers: Thread finished', index)
+        progress("vers: Thread finished", index)
 
     def update_versions(self, tag):
         global blobs_lock, file_paths
@@ -191,7 +193,7 @@ class UpdateVersions(Thread):
             obj.append(idx, path)
 
             # Store DT bindings documentation files to parse them later
-            if path[:33] == b'Documentation/devicetree/bindings':
+            if path[:33] == b"Documentation/devicetree/bindings":
                 bindings_idxes.append(idx)
 
             if verbose:
@@ -202,18 +204,21 @@ class UpdateVersions(Thread):
 # Files per ctags run
 CHUNK_SIZE = 200
 
+
 # Yields lists of (idx, blob, filename, family)
 def blob_chunks(idxes, name, counters):
     chunk = []
     for idx in idxes:
-        if idx % 1000 == 0: progress(name + ': ' + str(idx), counters[0])
+        if idx % 1000 == 0:
+            progress(name + ": " + str(idx), counters[0])
 
         with hash_file_lock:
             hash = db.hash.get(idx)
             filename = db.file.get(idx)
 
         family = lib.getFileFamily(filename)
-        if family in [None, 'M']: continue
+        if family in [None, "M"]:
+            continue
 
         chunk.append((idx, repo.get_blob(repo_dir, hash), filename, family))
         if len(chunk) == CHUNK_SIZE:
@@ -227,17 +232,18 @@ def blob_chunks(idxes, name, counters):
 def update_defs_caches(idents):
     for key in idents:
         value = db.defs.get(key)
-        for family in ['C', 'K', 'D', 'M']:
-            if (lib.compatibleFamily(value.get_families(), family) or
-                        lib.compatibleMacro(value.get_macros(), family)):
-                db.defs_cache[family].put(key, b'')
+        for family in ["C", "K", "D", "M"]:
+            if lib.compatibleFamily(value.get_families(), family) or lib.compatibleMacro(
+                value.get_macros(), family
+            ):
+                db.defs_cache[family].put(key, b"")
 
 
 class UpdateDefs(Thread):
     def __init__(self, start, inc):
         Thread.__init__(self, name="UpdateDefsElixir")
         self.index = start
-        self.inc = inc # Equivalent to the number of defs threads
+        self.inc = inc  # Equivalent to the number of defs threads
 
     def run(self):
         global new_idxes, tags_done, tag_ready, tags_defs, tags_defs_lock
@@ -249,29 +255,32 @@ class UpdateDefs(Thread):
                     tag_ready.wait()
                 continue
 
-            new_idxes[self.index][1].wait() # Make sure the tag is ready
+            new_idxes[self.index][1].wait()  # Make sure the tag is ready
 
             with tags_defs_lock:
                 tags_defs[0] += 1
 
             self.update_definitions(new_idxes[self.index][0])
 
-            new_idxes[self.index][2].set() # Tell that UpdateDefs processed the tag
+            new_idxes[self.index][2].set()  # Tell that UpdateDefs processed the tag
 
             self.index += self.inc
 
         with tags_defs_lock:
             tags_defs[1] += 1
-            progress('defs: Thread ' + str(tags_defs[1]) + '/' + str(self.inc) + ' finished', tags_defs[0])
-
+            progress(
+                "defs: Thread " + str(tags_defs[1]) + "/" + str(self.inc) + " finished",
+                tags_defs[0],
+            )
 
     def update_definitions(self, idxes):
         global hash_file_lock, defs_lock, tags_defs
 
         idents = set()
-        for chunk in blob_chunks(idxes, 'defs', tags_defs):
+        for chunk in blob_chunks(idxes, "defs", tags_defs):
             chunk_lines = parse.parse_defs(
-                [(blob, filename, family) for _, blob, filename, family in chunk])
+                [(blob, filename, family) for _, blob, filename, family in chunk]
+            )
 
             for (idx, _, _, family), lines in zip(chunk, chunk_lines):
                 idents |= self.store_definitions(idx, family, lines)
@@ -283,11 +292,11 @@ class UpdateDefs(Thread):
         idents = set()
         with defs_lock:
             for l in lines:
-                ident, type, line = l.split(b' ')
+                ident, type, line = l.split(b" ")
                 type = type.decode()
                 line = int(line.decode())
 
-                defs_idxes[idx*idx_key_mod + line] = ident
+                defs_idxes[idx * idx_key_mod + line] = ident
 
                 if db.defs.exists(ident):
                     obj = db.defs.get(ident)
@@ -309,7 +318,7 @@ class UpdateRefs(Thread):
     def __init__(self, start, inc):
         Thread.__init__(self, name="UpdateRefsElixir")
         self.index = start
-        self.inc = inc # Equivalent to the number of refs threads
+        self.inc = inc  # Equivalent to the number of refs threads
 
     def run(self):
         global new_idxes, tags_done, tags_refs, tags_refs_lock
@@ -321,9 +330,9 @@ class UpdateRefs(Thread):
                     tag_ready.wait()
                 continue
 
-            new_idxes[self.index][1].wait() # Make sure the tag is ready
-            new_idxes[self.index][2].wait() # Make sure UpdateDefs processed the tag
-            new_idxes[self.index][4].wait() # Tell that UpdateVersions processed the tag
+            new_idxes[self.index][1].wait()  # Make sure the tag is ready
+            new_idxes[self.index][2].wait()  # Make sure UpdateDefs processed the tag
+            new_idxes[self.index][4].wait()  # Tell that UpdateVersions processed the tag
 
             with tags_refs_lock:
                 tags_refs[0] += 1
@@ -334,20 +343,25 @@ class UpdateRefs(Thread):
 
         with tags_refs_lock:
             tags_refs[1] += 1
-            progress('refs: Thread ' + str(tags_refs[1]) + '/' + str(self.inc) + ' finished', tags_refs[0])
+            progress(
+                "refs: Thread " + str(tags_refs[1]) + "/" + str(self.inc) + " finished",
+                tags_refs[0],
+            )
 
     def update_references(self, idxes):
         global hash_file_lock, defs_lock, refs_lock, tags_refs, file_paths
 
         for idx in idxes:
-            if idx % 1000 == 0: progress('refs: ' + str(idx), tags_refs[0])
+            if idx % 1000 == 0:
+                progress("refs: " + str(idx), tags_refs[0])
 
             with hash_file_lock:
                 hash = db.hash.get(idx)
                 filename = file_paths[idx].decode()
 
             family = lib.getFileFamily(os.path.basename(filename))
-            if family == None: continue
+            if family == None:
+                continue
 
             lexer = get_lexer(filename, project)
             if lexer is None:
@@ -357,12 +371,12 @@ class UpdateRefs(Thread):
             try:
                 code = blob.decode()
             except UnicodeDecodeError:
-                code = blob.decode('raw_unicode_escape')
+                code = blob.decode("raw_unicode_escape")
 
-            prefix = b''
+            prefix = b""
             # Kconfig values are saved as CONFIG_<value>
-            if family == 'K':
-                prefix = b'CONFIG_'
+            if family == "K":
+                prefix = b"CONFIG_"
 
             idents = {}
             with defs_lock:
@@ -376,13 +390,17 @@ class UpdateRefs(Thread):
                     if token_type != TokenType.IDENTIFIER:
                         continue
 
-                    if (db.defs.exists(token) and
-                        not ( (idx*idx_key_mod + line) in defs_idxes and
-                            defs_idxes[idx*idx_key_mod + line] == token ) and
-                        (family != 'M' or token.startswith(b'CONFIG_'))):
+                    if (
+                        db.defs.exists(token)
+                        and not (
+                            (idx * idx_key_mod + line) in defs_idxes
+                            and defs_idxes[idx * idx_key_mod + line] == token
+                        )
+                        and (family != "M" or token.startswith(b"CONFIG_"))
+                    ):
                         # We only index CONFIG_??? in makefiles
                         if token in idents:
-                            idents[token] += ',' + str(line)
+                            idents[token] += "," + str(line)
                         else:
                             idents[token] = str(line)
 
@@ -403,7 +421,7 @@ class UpdateDocs(Thread):
     def __init__(self, start, inc):
         Thread.__init__(self, name="UpdateDocsElixir")
         self.index = start
-        self.inc = inc # Equivalent to the number of docs threads
+        self.inc = inc  # Equivalent to the number of docs threads
 
     def run(self):
         global new_idxes, tags_done, tags_docs, tags_docs_lock
@@ -415,7 +433,7 @@ class UpdateDocs(Thread):
                     tag_ready.wait()
                 continue
 
-            new_idxes[self.index][1].wait() # Make sure the tag is ready
+            new_idxes[self.index][1].wait()  # Make sure the tag is ready
 
             with tags_docs_lock:
                 tags_docs[0] += 1
@@ -426,12 +444,15 @@ class UpdateDocs(Thread):
 
         with tags_docs_lock:
             tags_docs[1] += 1
-            progress('docs: Thread ' + str(tags_docs[1]) + '/' + str(self.inc) + ' finished', tags_docs[0])
+            progress(
+                "docs: Thread " + str(tags_docs[1]) + "/" + str(self.inc) + " finished",
+                tags_docs[0],
+            )
 
     def update_doc_comments(self, idxes):
         global hash_file_lock, docs_lock, tags_docs
 
-        for chunk in blob_chunks(idxes, 'docs', tags_docs):
+        for chunk in blob_chunks(idxes, "docs", tags_docs):
             chunk_lines = parse.parse_docs([blob for _, blob, _, _ in chunk])
 
             for (idx, _, _, family), lines in zip(chunk, chunk_lines):
@@ -440,7 +461,7 @@ class UpdateDocs(Thread):
     def store_doc_comments(self, idx, family, lines):
         with docs_lock:
             for l in lines:
-                ident, line = l.split(b' ')
+                ident, line = l.split(b" ")
                 line = int(line.decode())
 
                 if db.docs.exists(ident):
@@ -458,7 +479,7 @@ class UpdateComps(Thread):
     def __init__(self, start, inc):
         Thread.__init__(self, name="UpdateCompsElixir")
         self.index = start
-        self.inc = inc # Equivalent to the number of comps threads
+        self.inc = inc  # Equivalent to the number of comps threads
 
     def run(self):
         global new_idxes, tags_done, tags_comps, tags_comps_lock
@@ -470,41 +491,46 @@ class UpdateComps(Thread):
                     tag_ready.wait()
                 continue
 
-            new_idxes[self.index][1].wait() # Make sure the tag is ready
+            new_idxes[self.index][1].wait()  # Make sure the tag is ready
 
             with tags_comps_lock:
                 tags_comps[0] += 1
 
             self.update_compatibles(new_idxes[self.index][0])
 
-            new_idxes[self.index][3].set() # Tell that UpdateComps processed the tag
+            new_idxes[self.index][3].set()  # Tell that UpdateComps processed the tag
 
             self.index += self.inc
 
         with tags_comps_lock:
             tags_comps[1] += 1
-            progress('comps: Thread ' + str(tags_comps[1]) + '/' + str(self.inc) + ' finished', tags_comps[0])
+            progress(
+                "comps: Thread " + str(tags_comps[1]) + "/" + str(self.inc) + " finished",
+                tags_comps[0],
+            )
 
     def update_compatibles(self, idxes):
         global hash_file_lock, comps_lock, tags_comps
 
         for idx in idxes:
-            if idx % 1000 == 0: progress('comps: ' + str(idx), tags_comps[0])
+            if idx % 1000 == 0:
+                progress("comps: " + str(idx), tags_comps[0])
 
             with hash_file_lock:
                 hash = db.hash.get(idx)
                 filename = db.file.get(idx)
 
             family = lib.getFileFamily(filename)
-            if family in [None, 'K', 'M']: continue
+            if family in [None, "K", "M"]:
+                continue
 
             lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps = {}
             for l in lines:
-                ident, line = l.split(' ')
+                ident, line = l.split(" ")
 
                 if ident in comps:
-                    comps[ident] += ',' + str(line)
+                    comps[ident] += "," + str(line)
                 else:
                     comps[ident] = str(line)
 
@@ -525,7 +551,7 @@ class UpdateCompsDocs(Thread):
     def __init__(self, start, inc):
         Thread.__init__(self, name="UpdateCompsDocsElixir")
         self.index = start
-        self.inc = inc # Equivalent to the number of comps_docs threads
+        self.inc = inc  # Equivalent to the number of comps_docs threads
 
     def run(self):
         global new_idxes, tags_done, tags_comps_docs, tags_comps_docs_lock
@@ -537,9 +563,9 @@ class UpdateCompsDocs(Thread):
                     tag_ready.wait()
                 continue
 
-            new_idxes[self.index][1].wait() # Make sure the tag is ready
-            new_idxes[self.index][3].wait() # Make sure UpdateComps processed the tag
-            new_idxes[self.index][4].wait() # Make sure UpdateVersions processed the tag
+            new_idxes[self.index][1].wait()  # Make sure the tag is ready
+            new_idxes[self.index][3].wait()  # Make sure UpdateComps processed the tag
+            new_idxes[self.index][4].wait()  # Make sure UpdateVersions processed the tag
 
             with tags_comps_docs_lock:
                 tags_comps_docs[0] += 1
@@ -550,30 +576,34 @@ class UpdateCompsDocs(Thread):
 
         with tags_comps_docs_lock:
             tags_comps_docs[1] += 1
-            progress('comps_docs: Thread ' + str(tags_comps_docs[1]) + '/' + str(self.inc) + ' finished', tags_comps_docs[0])
+            progress(
+                "comps_docs: Thread " + str(tags_comps_docs[1]) + "/" + str(self.inc) + " finished",
+                tags_comps_docs[0],
+            )
 
     def update_compatibles_bindings(self, idxes):
         global hash_file_lock, comps_lock, comps_docs_lock, tags_comps_docs, bindings_idxes
 
         for idx in idxes:
-            if idx % 1000 == 0: progress('comps_docs: ' + str(idx), tags_comps_docs[0])
+            if idx % 1000 == 0:
+                progress("comps_docs: " + str(idx), tags_comps_docs[0])
 
-            if not idx in bindings_idxes: # Parse only bindings doc files
+            if not idx in bindings_idxes:  # Parse only bindings doc files
                 continue
 
             with hash_file_lock:
                 hash = db.hash.get(idx)
 
-            family = 'B'
+            family = "B"
             lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps_docs = {}
             with comps_lock:
                 for l in lines:
-                    ident, line = l.split(' ')
+                    ident, line = l.split(" ")
 
                     if db.comps.exists(ident):
                         if ident in comps_docs:
-                            comps_docs[ident] += ',' + str(line)
+                            comps_docs[ident] += "," + str(line)
                         else:
                             comps_docs[ident] = str(line)
 
@@ -591,16 +621,16 @@ class UpdateCompsDocs(Thread):
 
 
 def progress(msg, current):
-    print('{} - {} ({:.1%})'.format(project, msg, current/num_tags))
+    print("{} - {} ({:.1%})".format(project, msg, current / num_tags))
 
 
 # Main
 
 # Check number of threads arg
-if len(argv) >= 2 and argv[1].isdigit() :
+if len(argv) >= 2 and argv[1].isdigit():
     cpu = int(argv[1])
 
-    if cpu < 5 :
+    if cpu < 5:
         cpu = 5
 
 # Distribute threads among functions using the following rules :
@@ -620,20 +650,21 @@ num_th_docs = quo
 if dts_comp_support:
     num_th_comps = quo
     num_th_comps_docs = quo
-else :
+else:
     num_th_comps = 0
     num_th_comps_docs = 0
-    rem += 2*quo
+    rem += 2 * quo
 
 quo, rem = divmod(rem, 2)
 num_th_defs += quo
 num_th_refs += quo + rem
 
 versions, unknown_tags = projects.get_versions(
-    project, [lib.decode(tag) for tag in repo.git_lines(repo_dir, 'tag')])
+    project, [lib.decode(tag) for tag in repo.git_lines(repo_dir, "tag")]
+)
 
 for tag in unknown_tags:
-    print(f'{project} - warning: skipping unknown tag {tag}, see elixir/projects.py')
+    print(f"{project} - warning: skipping unknown tag {tag}, see elixir/projects.py")
 
 # Oldest first
 tag_buf = []
@@ -643,10 +674,10 @@ for version in reversed(versions):
 
 num_tags = len(tag_buf)
 
-print(project + ' - found ' + str(num_tags) + ' new tags')
+print(project + " - found " + str(num_tags) + " new tags")
 
 # Backward-compatibility: generate defs caches if they are empty.
-if db.defs_cache['C'].db.stat()['nkeys'] == 0:
+if db.defs_cache["C"].db.stat()["nkeys"] == 0:
     update_defs_caches(db.defs.get_keys())
 
 if not num_tags:
@@ -661,8 +692,7 @@ for tag in tag_buf:
     file_paths.clear()
     tags_done = False
     threads_list.clear()
-    for counters in (tags_defs, tags_refs, tags_docs, tags_comps,
-                     tags_comps_docs):
+    for counters in (tags_defs, tags_refs, tags_docs, tags_comps, tags_comps_docs):
         counters[0] = counters[1] = 0
 
     threads_list.append(UpdateIds([tag]))
@@ -683,7 +713,6 @@ for tag in tag_buf:
     # Define comps_docs threads
     for i in range(num_th_comps_docs):
         threads_list.append(UpdateCompsDocs(i, num_th_comps_docs))
-
 
     # Start to process tags
     threads_list[0].start()

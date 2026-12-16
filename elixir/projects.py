@@ -331,8 +331,7 @@ def _group(names, pattern):
 
 def _submenu(names, pattern):
     return [
-        group[0] if len(group) == 1 else (label, group)
-        for label, group in _group(names, pattern)
+        group[0] if len(group) == 1 else (label, group) for label, group in _group(names, pattern)
     ]
 
 

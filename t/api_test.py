@@ -28,8 +28,8 @@ sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
 
 from elixir.web import get_application
 
-@unittest.skipUnless('LXR_PROJ_DIR' in os.environ,
-                     'needs the index that t/200-api.t builds')
+
+@unittest.skipUnless("LXR_PROJ_DIR" in os.environ, "needs the index that t/200-api.t builds")
 class APITest(testing.TestCase):
     def setUp(self):
         super(APITest, self).setUp()
@@ -37,39 +37,42 @@ class APITest(testing.TestCase):
         self.app = get_application()
 
     def test_identifier_not_found(self):
-        result = self.simulate_get('/api/ident/testproj/SOME_NONEXISTENT_IDENTIFIER', query_string="version=latest&family=C")
+        result = self.simulate_get(
+            "/api/ident/testproj/SOME_NONEXISTENT_IDENTIFIER",
+            query_string="version=latest&family=C",
+        )
 
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json, {'definitions': [], 'references':[], 'documentations': []})
+        self.assertEqual(result.json, {"definitions": [], "references": [], "documentations": []})
 
     def test_missing_version(self):
 
         # A get request without a version query string
-        result = self.simulate_get('/api/ident/testproj/of_i2c_get_board_info', query_string="")
+        result = self.simulate_get("/api/ident/testproj/of_i2c_get_board_info", query_string="")
 
         self.assertEqual(result.status_code, 400)
 
-        #required_response = falcon.HTTPMissingParam('version')
-        #self.assertEqual(result.json["title"], required_response.title)
-        #self.assertEqual(result.json["description"], required_response.description)
+        # required_response = falcon.HTTPMissingParam('version')
+        # self.assertEqual(result.json["title"], required_response.title)
+        # self.assertEqual(result.json["description"], required_response.description)
 
     def test_existing_identifier(self):
-        result_for_specific_version = self.simulate_get('/api/ident/testproj/of_i2c_get_board_info', query_string="version=v5.4&family=C")
-        result_for_latest_version = self.simulate_get('/api/ident/testproj/of_i2c_get_board_info', query_string="version=latest&family=C")
+        result_for_specific_version = self.simulate_get(
+            "/api/ident/testproj/of_i2c_get_board_info", query_string="version=v5.4&family=C"
+        )
+        result_for_latest_version = self.simulate_get(
+            "/api/ident/testproj/of_i2c_get_board_info", query_string="version=latest&family=C"
+        )
 
         expected_json = {
-            'definitions':
-            [
-                {'path': 'include/linux/i2c.h', 'line': 941, 'type': 'prototype'},
-                {'path': 'drivers/i2c/i2c-core-of.c', 'line': 22, 'type': 'function'},
-                {'path': 'include/linux/i2c.h', 'line': 968, 'type': 'function'}
+            "definitions": [
+                {"path": "include/linux/i2c.h", "line": 941, "type": "prototype"},
+                {"path": "drivers/i2c/i2c-core-of.c", "line": 22, "type": "function"},
+                {"path": "include/linux/i2c.h", "line": 968, "type": "function"},
             ],
-            'references':
-                [
-                    {'path': 'drivers/i2c/i2c-core-of.c', 'line': '62,73', 'type': None}
-                ],
-                'documentations': []
-            }
+            "references": [{"path": "drivers/i2c/i2c-core-of.c", "line": "62,73", "type": None}],
+            "documentations": [],
+        }
 
         self.assertEqual(result_for_specific_version.status_code, 200)
         self.assertEqual(result_for_latest_version.status_code, 200)

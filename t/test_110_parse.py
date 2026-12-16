@@ -23,13 +23,13 @@ import pytest
 from elixir import parse
 from elixir.lib import getFileFamily
 
-TREE = Path(__file__).resolve().parent / 'tree'
+TREE = Path(__file__).resolve().parent / "tree"
 
 
 def tree_files():
-    '''Every t/tree file as (bytes blob, bytes basename, family)'''
+    """Every t/tree file as (bytes blob, bytes basename, family)"""
     out = []
-    for p in sorted(TREE.rglob('*')):
+    for p in sorted(TREE.rglob("*")):
         if p.is_file():
             name = p.name.encode()
             out.append((p.read_bytes(), name, getFileFamily(p.name)))
@@ -47,50 +47,51 @@ def test_docs_chunk_matches_single():
 
 
 def test_defs_chunk_same_basenames():
-    a = b'int shared_name(void) { return 1; }\nint only_a;\n'
-    b = b'int shared_name(void) { return 2; }\nint only_b;\n'
-    out = parse.parse_defs([(a, b'a.c', 'C'), (b, b'a.c', 'C')])
-    assert out[0] == parse.parse_defs([(a, b'a.c', 'C')])[0]
-    assert out[1] == parse.parse_defs([(b, b'a.c', 'C')])[0]
-    assert b'only_a variable 2' in out[0]
-    assert b'only_b variable 2' in out[1]
+    a = b"int shared_name(void) { return 1; }\nint only_a;\n"
+    b = b"int shared_name(void) { return 2; }\nint only_b;\n"
+    out = parse.parse_defs([(a, b"a.c", "C"), (b, b"a.c", "C")])
+    assert out[0] == parse.parse_defs([(a, b"a.c", "C")])[0]
+    assert out[1] == parse.parse_defs([(b, b"a.c", "C")])[0]
+    assert b"only_a variable 2" in out[0]
+    assert b"only_b variable 2" in out[1]
 
 
 def test_defs_chunk_hostile_filenames():
-    blob = b'int gated(void) { return 0; }\n'
-    names = [b'weird name.c', b'na\xefve.c', b'a|b\tc.c',
-             b'x' * 300 + b'.c', b'.c']
-    out = parse.parse_defs([(blob, n, 'C') for n in names])
+    blob = b"int gated(void) { return 0; }\n"
+    names = [b"weird name.c", b"na\xefve.c", b"a|b\tc.c", b"x" * 300 + b".c", b".c"]
+    out = parse.parse_defs([(blob, n, "C") for n in names])
     for lines in out:
-        assert lines == [b'gated function 1']
+        assert lines == [b"gated function 1"]
 
 
 def test_defs_chunk_dts_and_kconfig():
-    dts = b'/ {\n\tlbl: node {\n\t};\n};\n'
-    kconfig = b'config FOO\n\tbool\n\nconfig BAR\n\tbool\n'
-    out = parse.parse_defs([(dts, b'board.dts', 'D'),
-                                  (kconfig, b'Kconfig', 'K'),
-                                  (b'readme', b'README', None)])
-    assert out[0] == [b'lbl label 2']
-    assert out[1] == [b'CONFIG_BAR config 4', b'CONFIG_FOO config 1']
+    dts = b"/ {\n\tlbl: node {\n\t};\n};\n"
+    kconfig = b"config FOO\n\tbool\n\nconfig BAR\n\tbool\n"
+    out = parse.parse_defs(
+        [(dts, b"board.dts", "D"), (kconfig, b"Kconfig", "K"), (b"readme", b"README", None)]
+    )
+    assert out[0] == [b"lbl label 2"]
+    assert out[1] == [b"CONFIG_BAR config 4", b"CONFIG_FOO config 1"]
     assert out[2] == []
 
 
-@pytest.mark.parametrize('name', ['issue186.c', 'issue188.c'])
+@pytest.mark.parametrize("name", ["issue186.c", "issue188.c"])
 def test_macros_without_doc_comments(name):
     assert parse.parse_docs([(TREE / name).read_bytes()]) == [[]]
 
 
 def test_doc_comments_gate(monkeypatch):
-    '''A blob without /** never reaches ctags'''
+    """A blob without /** never reaches ctags"""
+
     def boom(*args, **kwargs):
-        raise AssertionError('ctags called for a gated blob')
-    monkeypatch.setattr(parse.subprocess, 'run', boom)
-    assert parse.parse_docs([b'int f(void);\n', b'/* plain comment */\n']) == [[], []]
+        raise AssertionError("ctags called for a gated blob")
+
+    monkeypatch.setattr(parse.subprocess, "run", boom)
+    assert parse.parse_docs([b"int f(void);\n", b"/* plain comment */\n"]) == [[], []]
 
 
 def test_docs():
-    blob = b'''/**
+    blob = b"""/**
  * f - adds
  * @a: one
  */
@@ -112,17 +113,18 @@ int g(void) { }
  */
 #define M(x) \\
 	x
-'''
+"""
     out = parse.parse_docs([blob])[0]
-    assert sorted(out) == [b'M 18', b'f 1', b's 10']
+    assert sorted(out) == [b"M 18", b"f 1", b"s 10"]
 
 
 def test_defs_assembly_and_special_names():
-    blob = b'ENTRY(start)\nSYSCALL_DEFINE1(open, int, a)\n'
-    assert parse.parse_defs([(blob, b'a.S', 'C')]) == [
-        [b'start function 1', b'sys_open function 2']]
-    blob = b'#define CONFIG_X 1\n#define Y 1\n'
-    assert parse.parse_defs([(blob, b'a.h', 'C')]) == [[b'Y macro 2']]
+    blob = b"ENTRY(start)\nSYSCALL_DEFINE1(open, int, a)\n"
+    assert parse.parse_defs([(blob, b"a.S", "C")]) == [
+        [b"start function 1", b"sys_open function 2"]
+    ]
+    blob = b"#define CONFIG_X 1\n#define Y 1\n"
+    assert parse.parse_defs([(blob, b"a.h", "C")]) == [[b"Y macro 2"]]
 
 
 def test_doc_comments_gate_keeps_ordinary_comments():

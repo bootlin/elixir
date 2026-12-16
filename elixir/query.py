@@ -29,6 +29,7 @@ from urllib import parse
 
 from io import BytesIO
 
+
 class SymbolInstance(object):
     def __init__(self, path, line, type=None):
         self.path = path
@@ -45,6 +46,7 @@ class SymbolInstance(object):
     def __str__(self):
         return self.__repr__()
 
+
 # Returns a Query class instance or None if the project is not in projects.PROJECTS
 # or if its data directory does not exist
 # basedir: absolute path to parent directory of all project data directories, ex. "/srv/elixir-data/"
@@ -53,22 +55,23 @@ def get_query(basedir, project):
     if project not in projects.PROJECTS:
         return None
 
-    datadir = basedir + '/' + project + '/data'
-    repodir = basedir + '/' + project + '/repo'
+    datadir = basedir + "/" + project + "/data"
+    repodir = basedir + "/" + project + "/repo"
 
     if not os.path.exists(datadir) or not os.path.exists(repodir):
         return None
 
     return Query(datadir, repodir)
 
+
 # The versions of a project that are in its database
 class IndexedVersions:
     def __init__(self, project, repo_dir, db):
-        tags = [decode(tag) for tag in repo.git_lines(repo_dir, 'tag')]
+        tags = [decode(tag) for tag in repo.git_lines(repo_dir, "tag")]
         self.versions = []  # newest first
-        self.by_name = {}   # name -> Version
-        self.keys = {}      # name -> key in the database
-        self.old_names = {} # tag or former name -> name
+        self.by_name = {}  # name -> Version
+        self.keys = {}  # name -> key in the database
+        self.old_names = {}  # tag or former name -> name
 
         for version in projects.get_versions(project, tags)[0]:
             for key in version.db_keys:
@@ -82,9 +85,11 @@ class IndexedVersions:
 
         self.menu = projects.version_menu(self.by_name)
 
+
 # repo_dir -> IndexedVersions. Elixir has to be restarted after indexing.
 _indexed_versions = {}
 _indexed_versions_lock = threading.Lock()
+
 
 def get_indexed_versions(project, repo_dir, db):
     with _indexed_versions_lock:
@@ -95,6 +100,7 @@ def get_indexed_versions(project, repo_dir, db):
             if indexed.versions:
                 _indexed_versions[repo_dir] = indexed
         return indexed
+
 
 # Versions are passed to the methods of this class by name, such as 23.1.8
 class Query:
@@ -157,7 +163,7 @@ class Query:
 
             self.file_cache[version] = version_cache
 
-        return path.strip('/') in self.file_cache[version]
+        return path.strip("/") in self.file_cache[version]
 
     # Returns the contents of the specified file
     # Tokens are marked for further processing
@@ -167,21 +173,23 @@ class Query:
         family = lib.getFileFamily(filename)
 
         if family != None:
-            assert family in lib.CACHED_DEFINITIONS_FAMILIES, f"family {family} must have its definitions cached"
+            assert family in lib.CACHED_DEFINITIONS_FAMILIES, (
+                f"family {family} must have its definitions cached"
+            )
 
             buffer = BytesIO()
             tokens = tokenizeFile(self.repo_dir, self._tag(version), path, family)
             even = True
 
-            prefix = b''
-            if family == 'K':
-                prefix = b'CONFIG_'
+            prefix = b""
+            if family == "K":
+                prefix = b"CONFIG_"
 
             for tok in tokens:
                 even = not even
                 tok2 = prefix + tok
                 if even and self.db.defs_cache[family].exists(tok2):
-                    tok = b'\033[31m' + tok2 + b'\033[0m'
+                    tok = b"\033[31m" + tok2 + b"\033[0m"
                 else:
                     tok = lib.unescape(tok)
                 buffer.write(tok)
@@ -208,7 +216,7 @@ class Query:
     # Returns identifier search results
     def search_ident(self, version, ident, family):
         # DT bindings compatible strings are handled differently
-        if family == 'B':
+        if family == "B":
             return self.get_idents_comps(version, ident)
         else:
             return self.get_idents_defs(version, ident, family)
@@ -247,9 +255,9 @@ class Query:
 
         comps_idx, comps_lines, comps_family = next(comps)
         comps_docs_idx, comps_docs_lines, comps_docs_family = next(comps_docs)
-        compsCBuf = [] # C/CPP/ASM files
-        compsDBuf = [] # DT files
-        compsBBuf = [] # DT bindings docs files
+        compsCBuf = []  # C/CPP/ASM files
+        compsDBuf = []  # DT files
+        compsBBuf = []  # DT bindings docs files
 
         for file_idx, file_path in files_this_version:
             while comps_idx < file_idx:
@@ -259,16 +267,16 @@ class Query:
                 comps_docs_idx, comps_docs_lines, comps_docs_family = next(comps_docs)
 
             if comps_idx == file_idx:
-                if comps_family == 'C':
+                if comps_family == "C":
                     compsCBuf.append((file_path, comps_lines))
-                elif comps_family == 'D':
+                elif comps_family == "D":
                     compsDBuf.append((file_path, comps_lines))
 
             if comps_docs_idx == file_idx:
                 compsBBuf.append((file_path, comps_docs_lines))
 
         for path, cline in sorted(compsCBuf):
-            symbol_c.append(SymbolInstance(path, cline, 'compatible'))
+            symbol_c.append(SymbolInstance(path, cline, "compatible"))
 
         for path, dlines in sorted(compsDBuf):
             symbol_dts.append(SymbolInstance(path, dlines))
@@ -329,16 +337,19 @@ class Query:
 
             # Copy information about this identifier into dBuf, rBuf, and docBuf.
             while def_idx == file_idx:
-                if (def_family == family or family == 'A'
-                    or lib.compatibleMacro(macros_this_ident, family)):
+                if (
+                    def_family == family
+                    or family == "A"
+                    or lib.compatibleMacro(macros_this_ident, family)
+                ):
                     dBuf.append((file_path, def_type, def_line))
                 def_idx, def_type, def_line, def_family = next(defs_this_ident)
 
             if ref_idx == file_idx:
-                if lib.compatibleFamily(family, ref_family) or family == 'A':
+                if lib.compatibleFamily(family, ref_family) or family == "A":
                     rBuf.append((file_path, ref_lines))
 
-            if doc_idx == file_idx: # TODO should this be a `while`?
+            if doc_idx == file_idx:  # TODO should this be a `while`?
                 docBuf.append((file_path, doc_line))
 
         # Sort dBuf by path name before sorting by type in the loop
