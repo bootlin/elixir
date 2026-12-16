@@ -18,11 +18,13 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-from .lib import script, scriptLines, decode, tokenizeFile
+from .lib import decode, tokenizeFile
 from . import lib
+from . import projects
+from . import repo
 from . import data
 import os
-from collections import OrderedDict
+import threading
 from urllib import parse
 
 from io import BytesIO
@@ -43,10 +45,14 @@ class SymbolInstance(object):
     def __str__(self):
         return self.__repr__()
 
-# Returns a Query class instance or None if project data directory does not exist
+# Returns a Query class instance or None if the project is not in projects.PROJECTS
+# or if its data directory does not exist
 # basedir: absolute path to parent directory of all project data directories, ex. "/srv/elixir-data/"
 # project: name of the project, directory in basedir, ex. "linux"
 def get_query(basedir, project):
+    if project not in projects.PROJECTS:
+        return None
+
     datadir = basedir + '/' + project + '/data'
     repodir = basedir + '/' + project + '/repo'
 
@@ -55,26 +61,77 @@ def get_query(basedir, project):
 
     return Query(datadir, repodir)
 
+# The versions of a project that are in its database
+class IndexedVersions:
+    def __init__(self, project, repo_dir, db):
+        tags = [decode(tag) for tag in repo.git_lines(repo_dir, 'tag')]
+        self.versions = []  # newest first
+        self.by_name = {}   # name -> Version
+        self.keys = {}      # name -> key in the database
+        self.old_names = {} # tag or former name -> name
+
+        for version in projects.get_versions(project, tags)[0]:
+            for key in version.db_keys:
+                if db.vers.exists(key):
+                    self.versions.append(version)
+                    self.by_name[version.name] = version
+                    self.keys[version.name] = key
+                    for old_name in version.db_keys:
+                        self.old_names[old_name] = version.name
+                    break
+
+        self.menu = projects.version_menu(self.by_name)
+
+# repo_dir -> IndexedVersions. Elixir has to be restarted after indexing.
+_indexed_versions = {}
+_indexed_versions_lock = threading.Lock()
+
+def get_indexed_versions(project, repo_dir, db):
+    with _indexed_versions_lock:
+        indexed = _indexed_versions.get(repo_dir)
+        if indexed is None:
+            indexed = IndexedVersions(project, repo_dir, db)
+            # A project may be opened before it is first indexed
+            if indexed.versions:
+                _indexed_versions[repo_dir] = indexed
+        return indexed
+
+# Versions are passed to the methods of this class by name, such as 23.1.8
 class Query:
     def __init__(self, data_dir, repo_dir):
         self.repo_dir = repo_dir
         self.data_dir = data_dir
-        self.dts_comp_support = int(self.script('dts-comp'))
+        # The project is named after the directory holding repo/ and data/
+        self.project = os.path.basename(os.path.dirname(repo_dir))
+        self.dts_comp_support = int(projects.PROJECTS[self.project].dts_comp)
         self.db = data.DB(data_dir, readonly=True, dtscomp=self.dts_comp_support)
         self.file_cache = {}
+        self._indexed = None
 
-    def script(self, *args):
-        return script(*args, env=self.getEnv())
+    @property
+    def indexed(self):
+        if self._indexed is None:
+            self._indexed = get_indexed_versions(self.project, self.repo_dir, self.db)
+        return self._indexed
 
-    def scriptLines(self, *args):
-        return scriptLines(*args, env=self.getEnv())
+    # Returns the name of a version given by name, tag or former name, or None
+    # if it is not indexed. Tags that are no version are their own name.
+    def get_version_name(self, version):
+        if version in self.indexed.by_name:
+            return version
+        if version in self.indexed.old_names:
+            return self.indexed.old_names[version]
+        if self.db.vers.exists(version):
+            return version
+        return None
 
-    def getEnv(self):
-        return {
-            **os.environ,
-            "LXR_REPO_DIR": self.repo_dir,
-            "LXR_DATA_DIR": self.data_dir,
-        }
+    def _tag(self, name):
+        version = self.indexed.by_name.get(name)
+        return version.tag if version else name
+
+    # Key of a version in the database
+    def _key(self, name):
+        return self.indexed.keys.get(name, name)
 
     def close(self):
         self.db.close()
@@ -91,7 +148,7 @@ class Query:
         if version not in self.file_cache:
             version_cache = set()
             last_dir = None
-            for _, file_path in self.db.vers.get(version).iter():
+            for _, file_path in self.db.vers.get(self._key(version)).iter():
                 dirname, filename = os.path.split(file_path)
                 if dirname != last_dir:
                     last_dir = dirname
@@ -113,7 +170,7 @@ class Query:
             assert family in lib.CACHED_DEFINITIONS_FAMILIES, f"family {family} must have its definitions cached"
 
             buffer = BytesIO()
-            tokens = tokenizeFile(version, path, family, env=self.getEnv())
+            tokens = tokenizeFile(self.repo_dir, self._tag(version), path, family)
             even = True
 
             prefix = b''
@@ -130,41 +187,14 @@ class Query:
                 buffer.write(tok)
             return decode(buffer.getvalue())
         else:
-            return decode(self.script('get-file', version, path))
+            return decode(repo.get_file(self.repo_dir, self._tag(version), path))
 
     # Returns the contents (trees or blobs) of the specified directory
+    # as (type, name, size, permissions) lists
     # Example: v3.1-rc10 /arch
     def get_dir_contents(self, version, path):
-        entries_str =  decode(self.script('get-dir', version, path))
-        return entries_str.split("\n")[:-1]
-
-    # Returns indexed versions, as a tree of OrderedDict.
-    # It has a depth of 3, for example: v3 v3.1 v3.1-rc10.
-    def get_versions(self):
-        versions = OrderedDict()
-
-        for line in self.scriptLines('list-tags', '-h'):
-            taginfo = decode(line).split(' ')
-            num = len(taginfo)
-            topmenu, submenu = 'FIXME', 'FIXME'
-
-            if num == 1:
-                tag, = taginfo
-            elif num == 2:
-                submenu, tag = taginfo
-            elif num == 3:
-                topmenu, submenu, tag = taginfo
-            else:
-                raise Exception("unexpected number of fields in taginfo")
-
-            if self.db.vers.exists(tag):
-                if topmenu not in versions:
-                    versions[topmenu] = OrderedDict()
-                if submenu not in versions[topmenu]:
-                    versions[topmenu][submenu] = []
-                versions[topmenu][submenu].append(tag)
-
-        return versions
+        entries = repo.get_dir(self.repo_dir, self._tag(version), path)
+        return [[decode(field) for field in entry] for entry in entries]
 
     # Returns the type (blob or tree) associated to
     # the given path. Example:
@@ -173,7 +203,7 @@ class Query:
     # > ./query.py type v3.1-rc10 /arch
     # tree
     def get_file_type(self, version, path):
-        return decode(self.script('get-type', version, path)).strip()
+        return decode(repo.get_type(self.repo_dir, self._tag(version), path)).strip()
 
     # Returns identifier search results
     def search_ident(self, version, ident, family):
@@ -183,23 +213,13 @@ class Query:
         else:
             return self.get_idents_defs(version, ident, family)
 
-    # Returns the latest tag that is included in the database.
-    # This excludes release candidates if `rc` is False.
-    def get_latest_tag(self, rc):
-        if rc:
-            sorted_tags = list(reversed(self.scriptLines('list-tags')))
-        else:
-            sorted_tags = self.scriptLines('get-latest-tags')
-
-        for tag in sorted_tags:
-            if self.db.vers.exists(tag):
-                return tag.decode()
-
-        # return the oldest tag, even if it does not exist in the database
-        return sorted_tags[-1].decode()
+    # Returns a name, or None if nothing is indexed
+    def get_latest_version(self, rc):
+        version = projects.latest_version(self.indexed.versions, rc)
+        return version.name if version else None
 
     def get_file_raw(self, version, path):
-        return decode(self.script('get-file', version, path))
+        return decode(repo.get_file(self.repo_dir, self._tag(version), path))
 
     def get_idents_comps(self, version, ident):
 
@@ -217,7 +237,7 @@ class Query:
         if not self.dts_comp_support or not self.db.comps.exists(ident):
             return symbol_c, symbol_dts, symbol_docs, False
 
-        files_this_version = self.db.vers.get(version).iter()
+        files_this_version = self.db.vers.get(self._key(version)).iter()
         comps = self.db.comps.get(ident).iter(dummy=True)
 
         if self.db.comps_docs.exists(ident):
@@ -267,10 +287,10 @@ class Query:
         if not self.db.defs.exists(ident):
             return symbol_definitions, symbol_references, symbol_doccomments, False
 
-        if not self.db.vers.exists(version):
+        if not self.db.vers.exists(self._key(version)):
             return symbol_definitions, symbol_references, symbol_doccomments, True
 
-        files_this_version = self.db.vers.get(version).iter()
+        files_this_version = self.db.vers.get(self._key(version)).iter()
         this_ident = self.db.defs.get(ident)
         defs_this_ident = this_ident.iter(dummy=True)
         macros_this_ident = this_ident.get_macros()

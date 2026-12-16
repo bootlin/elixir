@@ -553,6 +553,13 @@ h2 {
 .js .sidebar li li:last-of-type li:last-of-type::before {
   content: '\00a0\00a0└╴';
 }
+/* :nth-child(n) is only there to win over :last-of-type above */
+.js .sidebar .versions .level-4:nth-child(n)::before {
+  content: '│\00a0│\00a0├╴';
+}
+.js .sidebar .versions .level-4:last-child:nth-child(n)::before {
+  content: '│\00a0│\00a0└╴';
+}
 
 .js .sidebar .versions > li > span{
   margin-left: 0.5em;

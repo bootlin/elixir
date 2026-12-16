@@ -1,9 +1,8 @@
 import os
 import re
 import logging
-import threading
 from urllib import parse
-from typing import Any, Dict, NamedTuple
+from typing import Any, NamedTuple
 import falcon
 import jinja2
 
@@ -51,8 +50,6 @@ class RequestContext(NamedTuple):
     config: Config
     jinja_env: jinja2.Environment
     logger: logging.Logger
-    versions_cache: Dict[str, str]
-    versions_cache_lock: threading.Lock
 
 def validate_project(project: str) -> str|None:
     if project is not None and re.match(r'^[a-zA-Z0-9_.,:/-]+$', project):
@@ -68,7 +65,7 @@ class ProjectConverter(falcon.routing.BaseConverter):
         return project
 
 def validate_version(version) -> str|None:
-    if version is not None and re.match(r'^[a-zA-Z0-9_.,:/-]+$', version):
+    if version is not None and re.match(r'^[a-zA-Z0-9_.,:/+-]+$', version):
         return version.strip()
 
 def validate_ident(ident: str) -> str|None:

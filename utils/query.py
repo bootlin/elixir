@@ -13,10 +13,8 @@ def cmd_stats(q, **kwargs):
     print("References: ", len(q.db.refs))
 
 def cmd_versions(q, **kwargs):
-    for major in q.get_versions().values():
-        for minor in major.values():
-            for v in minor:
-                print(v)
+    for version in q.indexed.versions:
+        print(version.name)
 
 def cmd_ident(q, version, ident, family, **kwargs):
     symbol_definitions, symbol_references, symbol_doccomments, _ = q.search_ident(version, ident, family)

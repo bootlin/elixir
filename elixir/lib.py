@@ -23,6 +23,8 @@ import re
 import logging
 import subprocess, os
 
+from . import repo
+
 logger = logging.getLogger(__name__)
 
 CURRENT_DIR = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + '/../')
@@ -59,8 +61,8 @@ def tokenize(data, family):
         yield m.group(4) or b''
         pos = m.end()
 
-def tokenizeFile(ver, file, family, env=None):
-    data = script('get-file', ver, file, env=env).replace(b'\n', b'\001')
+def tokenizeFile(repo_dir, tag, file, family):
+    data = repo.get_file(repo_dir, tag, file).replace(b'\n', b'\001')
     yield from tokenize(data, family)
 
 def unescape(bstr):

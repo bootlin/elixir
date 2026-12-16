@@ -22,12 +22,10 @@ import logging
 import os
 import sys
 import re
-import threading
-import time
 import datetime
 from collections import OrderedDict, namedtuple
 from re import search, sub
-from typing import Any, Callable, NamedTuple, Tuple
+from typing import Any, Callable, NamedTuple
 from urllib import parse
 import falcon
 import jinja2
@@ -39,10 +37,10 @@ from .filters.utils import FilterContext
 from .autocomplete import AutocompleteResource
 from .api import ApiIdentGetterResource
 from .query import get_query
+from .projects import PROJECTS
 from .web_utils import ProjectConverter, IdentConverter, validate_version, validate_project, validate_ident, \
         get_elixir_version_string, get_elixir_repo_url, RequestContext, Config
 
-VERSION_CACHE_DURATION_SECONDS = 2 * 60  # 2 minutes
 ELIXIR_VERSION_STRING = get_elixir_version_string()
 ELIXIR_REPO_LINK = get_elixir_repo_url(ELIXIR_VERSION_STRING)
 
@@ -85,7 +83,6 @@ def get_project_error_page(req, resp, exception: ElixirProjectError):
     template_ctx = {
         'projects': get_projects(req.context.config.project_dir),
         'topbar_families': TOPBAR_FAMILIES,
-        'current_version_path': (None, None, None),
         'current_family': 'A',
         'source_base_url': '/',
         'elixir_version_string': req.context.config.version_string,
@@ -105,15 +102,14 @@ def get_project_error_page(req, resp, exception: ElixirProjectError):
         project = exception.project
         version = exception.version
 
-        versions_raw = get_versions_cached(query, req.context, project)
         get_url_with_new_version = lambda v: stringify_source_path(project, v, '/')
-        versions, current_version_path = get_versions(versions_raw, get_url_with_new_version, version)
+        versions = get_version_menu(query.indexed.menu, get_url_with_new_version, version)
 
-        if current_version_path[2] is None:
+        if version not in query.indexed.by_name:
             # If details about current version are not available, make base links
             # point to latest.
             # current_tag is not set to latest to avoid latest being highlighted in the sidebar
-            version = query.get_latest_tag(rc=False)
+            version = query.get_latest_version(rc=False) or 'latest'
 
         template_ctx = {
             **template_ctx,
@@ -121,7 +117,6 @@ def get_project_error_page(req, resp, exception: ElixirProjectError):
             'current_project': project,
             'current_tag': version,
             'versions': versions,
-            'current_version_path': current_version_path,
 
             'home_page_url': get_source_base_url(project, version),
             'source_base_url': get_source_base_url(project, version),
@@ -151,7 +146,6 @@ def get_error_page(req, resp, exception: ElixirProjectError):
     template_ctx = {
         'projects': get_projects(req.context.config.project_dir),
         'topbar_families': TOPBAR_FAMILIES,
-        'current_version_path': (None, None, None),
         'current_family': 'A',
         'source_base_url': '/',
 
@@ -168,9 +162,19 @@ def get_error_page(req, resp, exception: ElixirProjectError):
     template = req.context.jinja_env.get_template('error.html')
     return template.render(template_ctx)
 
+def get_latest_version(query, project, rc=False):
+    version = query.get_latest_version(rc=rc)
+    if version is None:
+        query.close()
+        raise ElixirProjectError('Error', f'No version of {project} is indexed',
+                                 status=falcon.HTTP_NOT_FOUND)
+    return version
+
 # Validates project and version, returns project, version and query.
+# Redirects GET requests with the tag or a former name of a version.
 # To be used in project/version URLs
-def validate_project_and_version(ctx, project, version):
+def validate_project_and_version(req, project, version):
+    ctx = req.context
     project = validate_project(parse.unquote(project))
     if project is None:
         raise ElixirProjectError('Error', 'Invalid project name')
@@ -183,7 +187,24 @@ def validate_project_and_version(ctx, project, version):
     if version is None:
         raise ElixirProjectError('Error', 'Invalid version', project=project, query=query)
 
-    return project, version, query
+    if version in ('latest', 'latest-rc'):
+        return project, version, query
+
+    name = query.get_version_name(version)
+    if name is None:
+        raise ElixirProjectError('Error', 'Unknown version', project=project, version=version,
+                                 query=query, status=falcon.HTTP_NOT_FOUND)
+
+    if name != version and req.method == 'GET':
+        query.close()
+        parts = req.path.split('/')
+        parts[2] = parse.quote(name, safe='')
+        location = '/'.join(parts)
+        if req.query_string:
+            location += '?' + req.query_string
+        raise falcon.HTTPMovedPermanently(location)
+
+    return project, name, query
 
 
 # Returns base url of source pages
@@ -209,7 +230,7 @@ class IndexResource:
             raise ElixirProjectError('Error', f'Unknown default project: {project}',
                                      status=falcon.HTTP_INTERNAL_SERVER_ERROR)
 
-        version = query.get_latest_tag(rc=False)
+        version = get_latest_version(query, project)
         query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, '/')
@@ -219,7 +240,7 @@ class IndexResource:
 # Path parameters are assumed to be unquoted by converters
 class SourceResource:
     def on_get(self, req, resp, project: str, version: str, path: str):
-        project, version, query = validate_project_and_version(req.context, project, version)
+        project, version, query = validate_project_and_version(req, project, version)
 
         if not path.startswith('/') and len(path) != 0:
             path = f'/{ path }'
@@ -236,7 +257,7 @@ class SourceResource:
 
         if version in ('latest', 'latest-rc'):
             rc = version == 'latest-rc'
-            version = query.get_latest_tag(rc=rc)
+            version = get_latest_version(query, project, rc)
             resp.status = falcon.HTTP_FOUND
             resp.location = stringify_source_path(project, version, path)
             return
@@ -279,7 +300,7 @@ class IdentPostRedirectResource:
         get_ident = req.get_param('i', required=False)
         get_family = req.get_param('f', required=False)
         if get_ident is None:
-            project, version, _ = validate_project_and_version(req.context, project, version)
+            project, version, _ = validate_project_and_version(req, project, version)
             resp.status = falcon.HTTP_FOUND
             resp.location = stringify_source_path(project, version, "")
         else:
@@ -292,7 +313,7 @@ class IdentPostRedirectResource:
         return self.handle(req, resp, project, version, post_ident, post_family)
 
     def handle(self, req, resp, project: str, version: str, ident: str, family: str):
-        project, version, query = validate_project_and_version(req.context, project, version)
+        project, version, query = validate_project_and_version(req, project, version)
 
         if not validFamily(family):
             family = 'C'
@@ -316,7 +337,7 @@ class IdentPostRedirectResource:
 # Path parameters are assumed to be unquoted by converters
 class IdentResource(IdentPostRedirectResource):
     def on_get(self, req, resp, project: str, version: str, family: str, ident: str):
-        project, version, query = validate_project_and_version(req.context, project, version)
+        project, version, query = validate_project_and_version(req, project, version)
 
         family = parse.unquote(family)
         if not validFamily(family):
@@ -336,7 +357,7 @@ class IdentResource(IdentPostRedirectResource):
 
         if version in ('latest', 'latest-rc'):
             rc = version == 'latest-rc'
-            version = query.get_latest_tag(rc=rc)
+            version = get_latest_version(query, project, rc)
             resp.status = falcon.HTTP_FOUND
             resp.location = stringify_ident_path(project, version, family, ident)
             return
@@ -365,7 +386,9 @@ class IncompleteURLRedirectResource:
 
         if version in ('latest', 'latest-rc') or len(version) == 0:
             rc = version == 'latest-rc'
-            version = query.get_latest_tag(rc=rc)
+            version = get_latest_version(query, project, rc)
+        else:
+            version = query.get_version_name(version) or version
 
         query.close()
         resp.status = falcon.HTTP_FOUND
@@ -374,7 +397,7 @@ class IncompleteURLRedirectResource:
 # Handles /{project}/{version}/... URLs with unknown "command"
 class UnknownPathResource:
     def on_get(self, req, resp, project: str, version: str, family: str = "", subcmd: str = "", path: str = ""):
-        project, version, query = validate_project_and_version(req.context, project, version)
+        project, version, query = validate_project_and_version(req, project, version)
 
         raise ElixirProjectError('Error', 'Invalid path',
                           project=project, version=version, query=query,
@@ -405,69 +428,38 @@ def get_directories(basedir: str) -> list[str]:
 # Used to render project list
 ProjectEntry = namedtuple('ProjectEntry', 'name, url')
 
-# Returns a list of ProjectEntry tuples of projects stored in directory basedir
+# Returns a list of ProjectEntry tuples of known projects stored in directory basedir
 def get_projects(basedir: str) -> list[ProjectEntry]:
-    return [ProjectEntry(p, f"/{p}/latest/source") for p in get_directories(basedir)]
+    return [ProjectEntry(p, f"/{p}/latest/source") for p in get_directories(basedir) if p in PROJECTS]
 
-# Tuple of version name and URL to chosen resource with that version
-# Used to render version list in the sidebar
-VersionEntry = namedtuple('VersionEntry', 'version, url')
+# Entry of the version menu in the sidebar
+# Versions have a url, groups have entries
+MenuEntry = namedtuple('MenuEntry', 'label, url, entries, active')
 
-# Takes result of Query.get_versions() and prepares it for the sidebar template.
-#  Returns an OrderedDict with version information and optionally a triple with
-#  (major, minor, version) of current_version. The triple is useful, because sometimes
-#  the major or minor of a version (in this context) is a custom string (ex. FIXME).
-# versions: OrderedDict with major parts of versions as keys, values are OrderedDicts
-#   with minor version parts as keys and complete version strings as values
+# Prepares the menu of projects.version_menu() for the sidebar template
 # get_url: function that takes a version string and returns the URL
 #   for that version. Meaning of the URL can depend on the context
 # current_version: string with currently browsed version
-def get_versions(versions: OrderedDict[str, OrderedDict[str, str]],
-                 get_url: Callable[[str], str],
-                 current_version: str) -> Tuple[dict[str, dict[str, list[VersionEntry]]], Tuple[str|None, str|None, str|None]]:
-
-    result = OrderedDict()
-    current_version_path = (None, None, None)
-    for major, minor_versions in versions.items():
-        for minor, patch_versions in minor_versions.items():
-            for v in patch_versions:
-                if major not in result:
-                    result[major] = OrderedDict()
-                if minor not in result[major]:
-                    result[major][minor] = []
-                result[major][minor].append(VersionEntry(v, get_url(v)))
-                if v == current_version:
-                    current_version_path = (major, minor, v)
-
-    return result, current_version_path
-
-# Caches get_versions result in a context object
-def get_versions_cached(q, ctx, project):
-    with ctx.versions_cache_lock:
-        if project not in ctx.versions_cache:
-            ctx.versions_cache[project] = (time.time(), q.get_versions())
-            cached_versions = ctx.versions_cache[project]
+def get_version_menu(menu: list, get_url: Callable[[str], str], current_version: str) -> list[MenuEntry]:
+    result = []
+    for entry in menu:
+        if isinstance(entry, str):
+            result.append(MenuEntry(entry, get_url(entry), None, entry == current_version))
         else:
-            cached_versions = ctx.versions_cache[project]
-            if time.time()-cached_versions[0] > VERSION_CACHE_DURATION_SECONDS:
-                ctx.versions_cache[project] = (time.time(), q.get_versions())
-                cached_versions = ctx.versions_cache[project]
-
-        return cached_versions[1]
+            label, entries = entry
+            entries = get_version_menu(entries, get_url, current_version)
+            result.append(MenuEntry(label, None, entries, any(e.active for e in entries)))
+    return result
 
 # Returns template context used by the layout template
-# get_url_with_new_version: see get_url parameter of get_versions
+# get_url_with_new_version: see get_url parameter of get_version_menu
 # project: name of the project
 # version: version of the project
 def get_layout_template_context(q: Query, ctx: RequestContext, get_url_with_new_version: Callable[[str], str],
                                 project: str, version: str) -> dict[str, Any]:
-    versions_raw = get_versions_cached(q, ctx, project)
-    versions, current_version_path = get_versions(versions_raw, get_url_with_new_version, version)
-
     return {
         'projects': get_projects(ctx.config.project_dir),
-        'versions': versions,
-        'current_version_path': current_version_path,
+        'versions': get_version_menu(q.indexed.menu, get_url_with_new_version, version),
         'topbar_families': TOPBAR_FAMILIES,
         'elixir_version_string': ctx.config.version_string,
         'elixir_repo_url': ctx.config.repo_url,
@@ -581,10 +573,8 @@ DirectoryEntry = namedtuple('DirectoryEntry', 'type, name, path, url, size')
 # path: path to the directory in the repository
 def get_directory_entries(q: Query, base_url, tag: str, path: str) -> list[DirectoryEntry]:
     dir_entries = []
-    lines = q.get_dir_contents(tag, path)
 
-    for l in lines:
-        type, name, size, perm = l.split(' ')
+    for type, name, size, perm in q.get_dir_contents(tag, path):
         file_path = f"{ path }/{ name }"
 
         if type == 'tree':
@@ -778,8 +768,6 @@ class RawPathComponent:
 class RequestContextMiddleware:
     def __init__(self, jinja_env):
         self.jinja_env = jinja_env
-        self.versions_cache = {}
-        self.versions_cache_lock = threading.Lock()
 
     def process_request(self, req, _resp):
         req.context = RequestContext(
@@ -787,8 +775,6 @@ class RequestContextMiddleware:
                   ELIXIR_VERSION_STRING, ELIXIR_REPO_LINK),
             self.jinja_env,
             logging.getLogger(__name__),
-            self.versions_cache,
-            self.versions_cache_lock,
         )
 
 # Serializes caught exceptions to JSON or HTML
