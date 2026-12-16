@@ -447,6 +447,16 @@ from the top-level Elixir directory, run:
 
  prove
 
+This also runs the Python tests with pytest. To run them alone, without
+the API tests, which need an index:
+
+ python3 -m pytest t elixir/lexers
+
+Or run the whole test suite in Docker, with all its dependencies:
+
+ docker build -t elixir-test --target test -f docker/Dockerfile .
+ docker run --rm elixir-test
+
 The test suite uses code extracted from Linux v5.4 in `t/tree`.
 
 == Licensing of code in `t/tree`

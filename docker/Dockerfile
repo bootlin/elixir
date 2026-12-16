@@ -1,4 +1,4 @@
-FROM debian:forky
+FROM debian:forky AS base
 
 RUN \
   apt-get update && \
@@ -36,5 +36,16 @@ ENV ELIXIR_VERSION=$ELIXIR_VERSION \
     PYTHONUNBUFFERED=1
 
 COPY . /usr/local/elixir/
+
+FROM base AS test
+
+RUN apt-get update && apt-get --no-install-recommends -y install python3-pytest
+
+# Without a version, git complains on stderr, which fails the web tests
+ENV ELIXIR_VERSION=test
+
+ENTRYPOINT ["prove"]
+
+FROM base
 
 ENTRYPOINT ["/usr/sbin/apache2ctl", "-D", "FOREGROUND"]
