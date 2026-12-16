@@ -42,7 +42,7 @@ update_index_nolock()
         date -Is
 
         test -z "$cold_data" && exit 1 # Last check before "rm -rf /*"!
-        rm -rf "$cold_data/*"
+        rm -rf "${cold_data:?}"/*
         cp -r $hot_data/* "$cold_data/"
 
         # Not using `docker run --rm` to avoid losing logs.
