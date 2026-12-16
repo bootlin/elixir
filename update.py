@@ -224,8 +224,8 @@ def blob_chunks(idxes, name, counters):
         yield chunk
 
 
-def generate_defs_caches():
-    for key in db.defs.get_keys():
+def update_defs_caches(idents):
+    for key in idents:
         value = db.defs.get(key)
         for family in ['C', 'K', 'D', 'M']:
             if (lib.compatibleFamily(value.get_families(), family) or
@@ -268,16 +268,19 @@ class UpdateDefs(Thread):
     def update_definitions(self, idxes):
         global hash_file_lock, defs_lock, tags_defs
 
+        idents = set()
         for chunk in blob_chunks(idxes, 'defs', tags_defs):
             chunk_lines = parse.parse_defs(
                 [(blob, filename, family) for _, blob, filename, family in chunk])
 
             for (idx, _, _, family), lines in zip(chunk, chunk_lines):
-                self.store_definitions(idx, family, lines)
+                idents |= self.store_definitions(idx, family, lines)
 
-        generate_defs_caches()
+        update_defs_caches(idents)
 
+    # Returns the identifiers stored
     def store_definitions(self, idx, family, lines):
+        idents = set()
         with defs_lock:
             for l in lines:
                 ident, type, line = l.split(b' ')
@@ -297,6 +300,9 @@ class UpdateDefs(Thread):
                 if verbose:
                     print(f"def {type} {ident} in #{idx} @ {line}")
                 db.defs.put(ident, obj)
+                idents.add(ident)
+
+        return idents
 
 
 class UpdateRefs(Thread):
@@ -639,10 +645,11 @@ num_tags = len(tag_buf)
 
 print(project + ' - found ' + str(num_tags) + ' new tags')
 
+# Backward-compatibility: generate defs caches if they are empty.
+if db.defs_cache['C'].db.stat()['nkeys'] == 0:
+    update_defs_caches(db.defs.get_keys())
+
 if not num_tags:
-    # Backward-compatibility: generate defs caches if they are empty.
-    if db.defs_cache['C'].db.stat()['nkeys'] == 0:
-        generate_defs_caches()
     exit(0)
 
 # References are only recorded for identifiers already in db.defs: index one
