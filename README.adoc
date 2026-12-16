@@ -22,23 +22,24 @@ toc::[]
 
 = Requirements
 
-* Python >= 3.8
+* Python >= 3.10
 * Git >= 1.9
 * The Jinja2 and Pygments (>= 2.7) Python libraries
 * Berkeley DB (and its Python binding)
 * Universal Ctags
-* Perl (for non-greedy regexes and automated testing)
+* Perl (for automated testing only)
 * Falcon and `mod_wsgi` (for the REST API)
 
 = Architecture
 
-The shell script (`script.sh`) is the lower layer and provides commands
-to interact with Git and other Unix utilities. The Python commands use
-the shell script's services to provide access to the annotated source
-code and identifier lists (`query.py`) or to create and update the
-databases (`update.py`). Finally, the web interface (`web.py`) and
-uses the query interface to generate HTML pages and to answer REST
-queries, respectively.
+The lower layer reads the Git repositories (`elixir/repo.py`) and
+extracts definitions and documentation comments with Universal Ctags
+(`elixir/parse.py`). `elixir/projects.py` holds what is specific to
+each project: its remotes, and how its tags translate to versions. On
+top of it, `update.py` creates and updates the databases, and
+`elixir/query.py` provides access to the annotated source code and
+identifier lists. Finally, the web interface (`elixir/web.py`) uses the
+query interface to generate HTML pages and to answer REST queries.
 
 When installing the system, you should test each layer manually and make
 sure it works correctly before moving on to the next one.
@@ -52,7 +53,7 @@ For Debian
 ____
 
 ----
-sudo apt install python3-pip python3-venv libdb-dev python3-dev build-essential universal-ctags perl git apache2 libapache2-mod-wsgi-py3 libjansson4
+sudo apt install python3-pip python3-venv libdb-dev python3-dev build-essential universal-ctags git apache2 libapache2-mod-wsgi-py3 libjansson4
 ----
 
 == Download Elixir Project
@@ -124,7 +125,7 @@ Feel free to add more remote branches in this way, as Elixir will consider tags 
 
 ----
 cd /usr/local/elixir/
-./script.sh list-tags
+git -C /path/elixir-data/linux/repo tag | python3 -m elixir.projects versions linux
 ----
 
 == Create Database
@@ -255,11 +256,7 @@ as a front-end to reduce the load on the server running the Elixir code.
  | Http client | --------> | Varnish cache | --------> | Apache running Elixir |
  '-------------'           '---------------'           '-----------------------'
 
-== Keeping Elixir databases up to date
-
-To keep your Elixir databases up to date and index new versions that are released,
-we're proposing to use a script like `index /srv/elixir-data --all` which is called
-through a daily cron job.
+== Indexing threads
 
 You can set `$ELIXIR_THREADS` if you want to change the number of threads used by
 update.py for indexing (by default the number of CPUs on your system).
@@ -282,17 +279,18 @@ Here we mount a host directory as Elixir data:
  # docker run -v ./elixir-data/:/srv/elixir-data -d --name elixir-container elixir
 
 The Docker image does not contain any repositories.
-To index a repository, you can use the `index-repository` script.
+To index a repository, use the `index` script in a separate container.
 For example, to add the https://musl.libc.org/[musl] repository, run:
-
- # docker exec -it elixir-container index /srv/elixir-data musl
-
-Or, to run indexing in a separate container:
 
  # docker run -v ./elixir-data/:/srv/elixir-data \
     --entrypoint index elixir /srv/elixir-data musl
 
 You can also use `index /srv/elixir-data --all` to start indexing all officially supported repositories.
+
+Elixir computes the list of versions once. Restart its container after indexing
+to make new versions available:
+
+ # docker restart elixir-container
 
 After indexing is done, Elixir should be available under the following URL on your host:
 http://172.17.0.2/musl/latest/source
@@ -300,12 +298,6 @@ http://172.17.0.2/musl/latest/source
 If 172.17.0.2 does not answer, you can check the IP address of the container by running:
 
  # docker inspect elixir-container | grep IPAddress
-
-== Automatic repository updates
-
-The Docker image does not automatically update repositories by itself.
-You can, for example, start `index /srv/elixir-data --all` in the container (or in a separate container, with Elixir data volume/directory mounted)
-from cron on the host to periodically update repositories.
 
 == Using Docker image as a development server
 
@@ -338,7 +330,7 @@ running at 3.1 GHz.
 == Supporting a new project
 
 Elixir has a very simple modular architecture that allows to support
-new source code projects by just adding a new file to the Elixir sources.
+new source code projects with a few lines of Python in `elixir/projects.py`.
 
 Elixir's assumptions:
 
@@ -347,7 +339,7 @@ Elixir's assumptions:
 only considers such tags.
 
 First make an installation of Elixir by following the above instructions.
-See the `projects` subdirectory for projects that are already supported.
+See `PROJECTS` in `elixir/projects.py` for projects that are already supported.
 
 Once Elixir works for at least one project, it's time to clone the git
 repository for the project you want to support:
@@ -368,60 +360,50 @@ new project:
  export LXR_DATA_DIR=$LXR_PROJ_DIR/data
  export LXR_REPO_DIR=$LXR_PROJ_DIR/repo
 
-Now, go back to the Elixir sources and test that tags are correctly
-extracted:
+Now, go back to the Elixir sources and add an entry for your project to
+`PROJECTS`, named after the directory you created under `LXR_PROJ_DIR`.
+For example:
 
- ./script.sh list-tags
+----
+    "llvm": Project(
+        remotes=("https://github.com/llvm/llvm-project.git",),
+        names=((r"llvmorg-(\d+\.\d+\.\d+(-rc\d+)?)", r"\1"),),
+        rc=r".*-rc\d+",
+        skip=r"llvmorg-\d+-init",
+    ),
+----
 
-Depending on how you want to show the available versions on the Elixir pages,
-you may have to apply substitutions to each tag string, for example to add
-a `v` prefix if missing, for consistency with how other project versions are
-shown. You may also decide to ignore specific tags. All this can be done
-by redefining the default `list_tags()` function in a new `projects/<projectname>.sh`
-file. Here's an example (`projects/zephyr.sh` file):
+* `remotes`: where `utils/index` fetches the project from
+* `names`: pairs of a regular expression that matches a whole tag, and
+the name to give to this version
+* `rc`: matches the tags of release candidates, or `None` if there are
+none
+* `skip`: matches the tags that are no version, or duplicates
+* `dts_comp`: set it to `True` to enable support for `compatible`
+properties in Devicetree files
 
- list_tags()
- {
-     echo "$tags" |
-     grep -v '^zephyr-v'
- }
+Use the names that the project gives to its releases, with or without a
+`v`. Give `TAG` if the name is the tag. Names are what users see and what
+URLs contain. The menu, the order and the latest version are made from
+them.
 
-Note that `<project_name>` *must* match the name of the directory that
-you created under `LXR_PROJ_DIR`.
+Look at the versions this gives:
 
-The next step is to make sure that versions are classified as you wish
-in the version menu. This classification work is done through the
-`list_tags_h()` function which generates the output of the `./scripts.sh list-tags -h`
-command. Here's what you get for the Linux project:
+ git -C $LXR_REPO_DIR tag | python3 -m elixir.projects versions zephyr
 
- v4 v4.16 v4.16
- v4 v4.16 v4.16-rc7
- v4 v4.16 v4.16-rc6
- v4 v4.16 v4.16-rc5
- v4 v4.16 v4.16-rc4
- v4 v4.16 v4.16-rc3
- v4 v4.16 v4.16-rc2
- v4 v4.16 v4.16-rc1
+This prints the name of each version, newest first, then its tag, and
+`rc` for release candidates. Tags that match neither `names` nor `skip`
+are reported on the standard error:
+
+ v4.5.0 v4.5.0
+ v4.5.0-rc3 v4.5.0-rc3 rc
  ...
+ unknown tag zephyr-v1.0.0
 
-The first column is the top level menu entry for versions.
-The second one is the next level menu entry, and
-the third one is the actual version that can be selected by the menu.
-Note that this third entry must correspond to the exact
-name of the tag in git.
+Then record the upstream tags of the project for the tests, and review
+`t/goldens/zephyr/versions.out`:
 
-If the default behavior is not what you want, you will have
-to customize the `list_tags_h` function.
-
-You should also make sure that Elixir properly identifies
-the most recent versions:
-
- ./script.sh get-latest-tags | head
-
-If needed, customize the `get_latest_tags()` function.
-
-If you want to enable support for `compatible` properties in Devicetree files,
-add `dts_comp_support=1` at the beginning of `projects/<projectname>.sh`.
+ t/goldens/update.py --fetch zephyr
 
 You are now ready to generate Elixir's database for your
 new project:
@@ -456,6 +438,11 @@ Or run the whole test suite in Docker, with all its dependencies:
 
  docker build -t elixir-test --target test -f docker/Dockerfile .
  docker run --rm elixir-test
+
+`t/goldens` holds the tags of all projects and the versions Elixir makes
+of them. After changing the names of a project, run `t/goldens/update.py`
+and review the changes to `versions.out`. Add `--fetch` to also record the
+current upstream tags.
 
 The test suite uses code extracted from Linux v5.4 in `t/tree`.
 

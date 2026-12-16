@@ -9,7 +9,6 @@ RUN \
     python3-falcon \
     python3-bsddb3 \
     libdb5.3t64 \
-    perl \
     git \
     ca-certificates \
     apache2 \

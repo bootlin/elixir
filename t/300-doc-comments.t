@@ -156,12 +156,6 @@ run_produces_ok('ident query (existent, prototype, documented in C file), #134',
     ],
     MUST_SUCCEED);
 
-# #186
-run_produces_ok('No warnings on macro, #186',
-    [$tenv->find_doc, File::Spec->catfile($tenv->lxr_repo_dir, 'issue186.c')],
-    [ ],
-    MUST_SUCCEED);  # warnings appear on stderr, failing the MUST_SUCCEED checks
-
 # #186 counterexamples
 run_produces_ok('ident query (existent, documented as function), #186 counterexample',
     [$tenv->query_py, qw(ident v5.4 i186c_fn1 C)],
@@ -178,12 +172,6 @@ run_produces_ok('ident query (existent, documented as macro), #186 counterexampl
         {doc => qr{\bissue186-counterexamples\.c.+\b20\b}},
     ],
     MUST_SUCCEED);
-
-# #188
-run_produces_ok('No warnings on indented #define, #188',
-    [$tenv->find_doc, File::Spec->catfile($tenv->lxr_repo_dir, 'issue188.c')],
-    [ ],
-    MUST_SUCCEED);  # warnings appear on stderr, failing the MUST_SUCCEED checks
 
 # #192
 

@@ -66,37 +66,25 @@ variable.
 C<$lxr_repo_dir> is the value to use in the C<LXR_REPO_DIR> environment
 variable.
 
-=head2 script_sh
-
-The path to C<script.sh>.  Assigned by default using
-C<TestHelpers/find_program> if not specified.
-
 =head2 query_py
 
-As L</script_sh>, but for C<utils/query.py> (the query command line
-interface).
+The path to C<utils/query.py> (the query command line interface).
+Assigned by default using C<TestHelpers/find_program> if not specified.
 
 =head2 update_py
 
-As L</script_sh>, but for C<update.py>.
+As L</query_py>, but for C<update.py>.
 
 =head2 web_py
 
-As L</script_sh>, but for C<t/web_cgi.py>, a CGI front end to the web
+As L</query_py>, but for C<t/web_cgi.py>, a CGI front end to the web
 interface (see its source for details).
-
-=head2 find_doc
-
-As L</script_sh>, but for C<find-file-doc-comments.pl>.
 
 =cut
 
 has lxr_proj_dir => ();
 has lxr_data_dir => ();
 has lxr_repo_dir => ();
-has script_sh => (
-    default => sub { find_program('script.sh') }
-);
 has query_py => (
     default => sub { find_program('utils', 'query.py') }
 );
@@ -108,9 +96,6 @@ has utils_index => (
 );
 has web_py => (
     default => sub { find_program('t', 'web_cgi.py') }
-);
-has find_doc => (
-    default => sub { find_program('find-file-doc-comments.pl') }
 );
 
 # Internal attributes
@@ -234,11 +219,9 @@ sub report {
 Project:    @{[$self->lxr_proj_dir || '<unknown>']}
 Repository: @{[$self->lxr_repo_dir || '<unknown>']}
 Database:   @{[$self->lxr_data_dir || '<unknown>']}
-script.sh:  @{[$self->script_sh || '<unknown>']}
 update.py:  @{[$self->update_py || '<unknown>']}
 query.py:   @{[$self->query_py || '<unknown>']}
 web.py:     @{[$self->web_py || '<unknown>']}
-find-file-doc-comments.pl: @{[$self->find_doc || '<unknown>']}
 EOT
 } #report()
 

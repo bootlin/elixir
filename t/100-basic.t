@@ -42,12 +42,9 @@ my $tree_src_dir = sibling_abs_path('tree');
 my $tenv = TestEnvironment->new;
 
 # Check programs
-my $script_sh = $tenv->script_sh;
 my $update_py = $tenv->update_py;
 my $query_py = $tenv->query_py;
 
-ok_or_die( (-f $script_sh && -r _ && -x _), 'script.sh executable',
-    "Could not find executable script.sh at $script_sh");
 ok_or_die( (-f $update_py && -r _ && -x _), 'update.py executable',
     "Could not find executable update.py at $update_py");
 ok_or_die( (-f $query_py && -r _ && -x _), 'query.py executable',
@@ -58,9 +55,9 @@ $tenv->update_env;  # Set LXR_REPO_DIR
 
 diag $tenv->report;
 
-# Check for tags in `script.sh list-tags`, as a sanity check before
-# building the test DB
-my @tags = `$script_sh list-tags`;
+# Check for tags in the repository, as a sanity check before building
+# the test DB
+my @tags = `git -C "@{[$tenv->lxr_repo_dir]}" tag`;
 die("Could not list tags: $! ($?)") if $?;
 ok_or_die( @tags == 1, 'One tag present', "Not one tag (@{[scalar @tags]})");
 ok_or_die( $tags[0] =~ /^v5.4$/, 'Found the correct tag', 'Not the tag we expected');
