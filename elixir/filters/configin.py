@@ -18,7 +18,7 @@ class ConfigInFilter(Filter):
             self.configin.append(m.group(4))
             return f'{ m.group(1) }{ m.group(2) }{ m.group(3) }"__KEEPCONFIGIN__{ encode_number(len(self.configin)) }"'
 
-        return re.sub('^(\s*)(source)(\s*)\"(.*)\"', keep_configin, code, flags=re.MULTILINE)
+        return re.sub(r'^(\s*)(source)(\s*)\"(.*)\"', keep_configin, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_configin(m):

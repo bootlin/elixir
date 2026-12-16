@@ -19,7 +19,7 @@ class DefConfigIdentsFilter(Filter):
             self.defconfigidents.append(m.group(1))
             return '__KEEPDEFCONFIGIDENTS__' + encode_number(len(self.defconfigidents))
 
-        return re.sub('(CONFIG_[\w]+)', keep_defconfigidents, code, flags=re.MULTILINE)
+        return re.sub(r'(CONFIG_[\w]+)', keep_defconfigidents, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_defconfigidents(m):

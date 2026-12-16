@@ -25,7 +25,7 @@ class DtsCompDtsFilter(Filter):
 
             return match
 
-        return re.sub('\s*compatible(.*?)$', sub_func, code, flags=re.MULTILINE)
+        return re.sub(r'\s*compatible(.*?)$', sub_func, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_dtscompD(m):

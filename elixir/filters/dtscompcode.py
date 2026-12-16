@@ -19,7 +19,7 @@ class DtsCompCodeFilter(Filter):
     def transform_raw_code(self, ctx, code: str) -> str:
         # quit early if source file does not contain any strings that could be an assignment to a 'compatible' property
         # this is much faster than the match-and-replace regex, especially for big files
-        compatible_search = re.search('\.(\033\[31m)?compatible(\033\[0m)?\s*=', code, flags=re.MULTILINE)
+        compatible_search = re.search(r'\.(\033\[31m)?compatible(\033\[0m)?\s*=', code, flags=re.MULTILINE)
         if compatible_search is None:
             return code
 
@@ -27,7 +27,7 @@ class DtsCompCodeFilter(Filter):
             self.dtscompC.append(m.group(4))
             return f'{ m.group(1) }"__KEEPDTSCOMPC__{ encode_number(len(self.dtscompC)) }"'
 
-        return re.sub('(\s*{*\s*\.(\033\[31m)?compatible(\033\[0m)?\s*=\s*)\"(.+?)\"',
+        return re.sub(r'(\s*{*\s*\.(\033\[31m)?compatible(\033\[0m)?\s*=\s*)\"(.+?)\"',
                       keep_dtscompC, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:

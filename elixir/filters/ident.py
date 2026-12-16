@@ -18,7 +18,7 @@ class IdentFilter(Filter):
             self.idents.append(m.group(1))
             return '__KEEPIDENTS__' + encode_number(len(self.idents))
 
-        return re.sub('\033\[31m(?!CONFIG_)(.*?)\033\[0m', sub_func, code, flags=re.MULTILINE)
+        return re.sub(r'\033\[31m(?!CONFIG_)(.*?)\033\[0m', sub_func, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def sub_func(m):

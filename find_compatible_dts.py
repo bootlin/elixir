@@ -25,10 +25,10 @@ from elixir.lib import decode
 class FindCompatibleDTS:
     def __init__(self):
         # Compile regexes
-        self.regex_c = re.compile("\s*{*\s*\.compatible\s*=\s*\"(.+?)\"")
-        self.regex_dts1 = re.compile("\s*compatible")
+        self.regex_c = re.compile(r"\s*{*\s*\.compatible\s*=\s*\"(.+?)\"")
+        self.regex_dts1 = re.compile(r"\s*compatible")
         self.regex_dts2 = re.compile("\"(.+?)\"")
-        self.regex_bindings = re.compile("([\w-]+,?[\w-]+)")
+        self.regex_bindings = re.compile(r"([\w-]+,?[\w-]+)")
 
     def parse_c(self, content):
         return self.regex_c.findall(content)

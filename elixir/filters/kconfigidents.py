@@ -16,7 +16,7 @@ class KconfigIdentsFilter(Filter):
           self.kconfigidents.append(m.group(1))
           return f'__KEEPKCONFIGIDENTS__{ encode_number(len(self.kconfigidents)) }'
 
-      return re.sub('\033\[31m(?=CONFIG_)(.*?)\033\[0m', keep_kconfigidents, code, flags=re.MULTILINE)
+      return re.sub(r'\033\[31m(?=CONFIG_)(.*?)\033\[0m', keep_kconfigidents, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_kconfigidents(m):
