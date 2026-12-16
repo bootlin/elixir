@@ -5,7 +5,7 @@ checksum()
     # We don't checksum the full databases, that is slow. Instead, we checksum
     # the list of database names and sizes. We never remove versions when
     # indexing so the size will forever grow.
-    stat --printf="%n\t%s\n" $1/*/data/*.db | \
+    (cd "$1" && stat --printf="%n\t%s\n" */data/*.db) | \
         sort | \
         sha256sum | \
         cut -d' ' -f1
