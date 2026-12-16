@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+
+#  This file is part of Elixir, a source code cross-referencer.
+#
+#  Copyright (C) 2017--2020 Mikaël Bouillot <mikael.bouillot@bootlin.com>
+#                           and contributors
+#
+#  Elixir is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU Affero General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Elixir is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU Affero General Public License for more details.
+#
+#  You should have received a copy of the GNU Affero General Public License
+#  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
+
+"""Read access to the Git repositories"""
+
+import os
+import subprocess
+from threading import local
+
+
+def git(repo_dir, *args):
+    p = subprocess.run(
+        ("git",) + args, cwd=repo_dir, stdout=subprocess.PIPE, check=True
+    )
+    return p.stdout
+
+
+def git_lines(repo_dir, *args):
+    lines = git(repo_dir, *args).split(b"\n")
+    del lines[-1]
+    return lines
+
+
+def list_blobs(repo_dir, tag):
+    """(hash, filename, path) of all files of a tag. Paths with special
+    characters are quoted by Git."""
+    blobs = []
+    for line in git_lines(repo_dir, "ls-tree", "-r", tag):
+        meta, path = line.split(b"\t", 1)
+        _, type, hash = meta.split()
+        if type == b"blob":
+            blobs.append((hash, path.rsplit(b"/", 1)[-1], path))
+    return blobs
+
+
+_batch_tls = local()
+
+
+def _batch_proc(repo_dir):
+    """The `git cat-file --batch` process of this thread"""
+    p = getattr(_batch_tls, "proc", None)
+    if p is not None and _batch_tls.repo_dir == repo_dir and p.poll() is None:
+        return p
+    if p is not None and p.poll() is None:
+        p.stdin.close()  # makes it exit
+        p.wait()
+    p = subprocess.Popen(
+        ["git", "cat-file", "--batch"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        cwd=repo_dir,
+    )
+    _batch_tls.proc = p
+    _batch_tls.repo_dir = repo_dir
+    return p
+
+
+def get_blob(repo_dir, hash):
+    p = _batch_proc(repo_dir)
+    p.stdin.write(hash + b"\n")
+    p.stdin.flush()
+
+    header = p.stdout.readline().split()
+    assert header[1] == b"blob", header
+    size = int(header[2])
+    data = p.stdout.read(size)
+    p.stdout.read(1)  # newline after the content
+    return data
+
+
+def get_blob_lines(repo_dir, hash):
+    """Without the last line if it does not end with a newline"""
+    lines = get_blob(repo_dir, hash).split(b"\n")
+    del lines[-1]
+    return lines
+
+
+def _git_at(repo_dir, tag, path, *args):
+    """Empty if the path, which starts with a slash, does not exist"""
+    p = subprocess.run(
+        ("git",) + args + (os.fsencode(tag) + b":" + os.fsencode(path[1:]),),
+        cwd=repo_dir,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    return p.stdout
+
+
+def get_file(repo_dir, tag, path):
+    return _git_at(repo_dir, tag, path, "cat-file", "blob")
+
+
+def get_type(repo_dir, tag, path):
+    """blob or tree, followed by a newline"""
+    return _git_at(repo_dir, tag, path, "cat-file", "-t")
+
+
+def get_dir(repo_dir, tag, path):
+    """(type, name, size, mode) of the files that are not hidden:
+    directories, then submodules, then files"""
+    entries = []
+    for line in _git_at(repo_dir, tag, path, "ls-tree", "-l", "-z").split(b"\0")[:-1]:
+        meta, name = line.split(b"\t", 1)
+        mode, type, _, size = meta.split()
+        if not name.startswith(b"."):
+            entries.append((type, name, size, mode))
+    entries.sort(key=lambda entry: entry[1])
+    entries.sort(key=lambda entry: entry[0], reverse=True)
+    return entries
