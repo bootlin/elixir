@@ -1,0 +1,5 @@
+# Commits that git blame should skip. GitHub does it by itself, locally run:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# ruff: format all the Python code
+d9d5c159e2a182d4fa5cb2c4e8f0cfbaf55a244b
