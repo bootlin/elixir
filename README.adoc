@@ -417,6 +417,11 @@ You can then check that Elixir works through your http server.
 If you wish to contribute to Elixir's Python code, please
 follow the https://www.python.org/dev/peps/pep-0008/[official coding style for Python].
 
+The code is formatted with https://docs.astral.sh/ruff/[ruff], in the version
+given in `requirements.txt`. Before sending a patch, run:
+
+ ruff format
+
 == How to send patches
 
 The best way to share your contributions with us is to https://github.com/bootlin/elixir/pulls[file a pull

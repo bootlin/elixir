@@ -3,6 +3,8 @@ Jinja2~=3.1.6
 Pygments~=2.20.0
 Falcon~=4.3.1
 pytest==9.1.1
+# Pinned, as the formatting may change between versions
+ruff==0.17.7
 
 # Built from source, needs libdb-dev on Debian
 bsddb3==6.2.9
