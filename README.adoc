@@ -27,7 +27,6 @@ toc::[]
 * The Jinja2 and Pygments (>= 2.7) Python libraries
 * Berkeley DB (and its Python binding)
 * Universal Ctags
-* Perl (for automated testing only)
 * Falcon and `mod_wsgi` (for the REST API)
 
 = Architecture
@@ -429,15 +428,10 @@ request on GitHub].
 
 = Automated testing
 
-Elixir includes a simple test suite in `t/`.  To run it,
-from the top-level Elixir directory, run:
+Elixir includes a test suite in `t/`. To run it, from the top-level Elixir
+directory, run:
 
- prove
-
-This also runs the Python tests with pytest. To run them alone, without
-the API tests, which need an index:
-
- python3 -m pytest t elixir/lexers
+ python3 -m pytest
 
 Or run the whole test suite in Docker, with all its dependencies:
 

@@ -43,7 +43,7 @@ RUN apt-get update && apt-get --no-install-recommends -y install python3-pytest
 # Without a version, git complains on stderr, which fails the web tests
 ENV ELIXIR_VERSION=test
 
-ENTRYPOINT ["prove"]
+ENTRYPOINT ["pytest"]
 
 FROM base
 
