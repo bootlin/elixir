@@ -98,8 +98,8 @@ def get_github_issue_url(details: str):
     return "https://github.com/bootlin/elixir/issues/new?body=" + parse.quote(body)
 
 
-# Generate an error page from ElixirProjectError
-def get_project_error_page(req, resp, exception: ElixirProjectError):
+# Generate an error page, with the project if the exception has one
+def get_error_page(req, resp, exception):
     report_error_details = generate_error_details(req, resp, exception.title, exception.description)
 
     template_ctx = {
@@ -116,7 +116,10 @@ def get_project_error_page(req, resp, exception: ElixirProjectError):
         "error_title": exception.title,
     }
 
-    if exception.project is not None and exception.query is not None:
+    if (
+        getattr(exception, "project", None) is not None
+        and getattr(exception, "query", None) is not None
+    ):
         # Add details about current project
         query = exception.query
         project = exception.project
@@ -146,38 +149,17 @@ def get_project_error_page(req, resp, exception: ElixirProjectError):
 
     template_ctx = {
         **template_ctx,
-        **exception.extra_template_args,
+        **getattr(exception, "extra_template_args", {}),
     }
 
     template = req.context.jinja_env.get_template("error.html")
     result = template.render(template_ctx)
 
-    if exception.query is not None:
-        exception.query.close()
+    query = getattr(exception, "query", None)
+    if query is not None:
+        query.close()
 
     return result
-
-
-# Generate an error page from falcon exceptions
-def get_error_page(req, resp, exception: ElixirProjectError):
-    report_error_details = generate_error_details(req, resp, exception.title, exception.description)
-
-    template_ctx = {
-        "projects": get_projects(req.context.config.project_dir),
-        "topbar_families": TOPBAR_FAMILIES,
-        "current_family": "A",
-        "source_base_url": "/",
-        "referer": req.referer,
-        "bug_report_url": get_github_issue_url(report_error_details),
-        "report_error_details": report_error_details,
-        "error_title": exception.title,
-    }
-
-    if exception.description is not None:
-        template_ctx["error_details"] = exception.description
-
-    template = req.context.jinja_env.get_template("error.html")
-    return template.render(template_ctx)
 
 
 def get_latest_version(query, project, rc=False):
@@ -338,15 +320,7 @@ def stringify_ident_path(project, version, family, ident) -> str:
 # Handles redirect from ident with form (POST/GET with query parameters)
 # to default ident URL format
 class IdentPostRedirectResource:
-    def on_get(
-        self,
-        req,
-        resp,
-        project: str,
-        version: str,
-        family: str | None = None,
-        _ident: str | None = None,
-    ):
+    def on_get(self, req, resp, project: str, version: str):
         get_ident = req.get_param("i", required=False)
         get_family = req.get_param("f", required=False)
         if get_ident is None:
@@ -356,15 +330,7 @@ class IdentPostRedirectResource:
         else:
             return self.handle(req, resp, project, version, get_ident, get_family)
 
-    def on_post(
-        self,
-        req,
-        resp,
-        project: str,
-        version: str,
-        family: str | None = None,
-        _ident: str | None = None,
-    ):
+    def on_post(self, req, resp, project: str, version: str):
         form = req.get_media()
         post_ident = form.get("i")
         post_family = form.get("f")
@@ -942,10 +908,7 @@ def error_serializer(req, resp, exception):
             resp.data = exception.to_json()
             resp.content_type = falcon.MEDIA_JSON
         elif preferred == falcon.MEDIA_HTML:
-            if isinstance(exception, ElixirProjectError):
-                resp.text = get_project_error_page(req, resp, exception)
-            else:
-                resp.text = get_error_page(req, resp, exception)
+            resp.text = get_error_page(req, resp, exception)
             resp.content_type = falcon.MEDIA_HTML
 
     resp.append_header("Vary", "Accept")
