@@ -38,7 +38,7 @@ def recorded_tags(project):
     return (GOLDEN_DIR / project / "git-tags.in").read_text().splitlines()
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def recorded_versions(project):
     return get_versions(project, recorded_tags(project))
 

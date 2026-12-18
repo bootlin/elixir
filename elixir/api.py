@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 #  This file is part of Elixir, a source code cross-referencer.
 #
 #  Copyright (C) 2019--2020 Carmeli Tamir and contributors.
@@ -17,15 +15,10 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-import json
-import os
-
 import falcon
-from urllib import parse
-import sys
 
-from .query import get_query
 from .lib import validFamily
+from .query import get_query
 from .web_utils import validate_version
 
 

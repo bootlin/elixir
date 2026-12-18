@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 #  This file is part of Elixir, a source code cross-referencer.
 #
 #  Copyright (C) 2017--2020 Mikaël Bouillot <mikael.bouillot@bootlin.com>

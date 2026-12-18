@@ -1,19 +1,17 @@
-from typing import List
-
+from .projects import default_filters, project_filters
 from .utils import Filter, FilterContext
-from .projects import project_filters, default_filters
 
 
 # Returns a list of applicable filters for project_name under provided filter context
-def get_filters(ctx: FilterContext, project_name: str) -> List[Filter]:
+def get_filters(ctx: FilterContext, project_name: str) -> list[Filter]:
     filter_classes = project_filters.get(project_name, default_filters)
     filters = []
 
     for filter_cls in filter_classes:
-        if type(filter_cls) == tuple and len(filter_cls) == 2:
+        if type(filter_cls) is tuple and len(filter_cls) == 2:
             cls, kwargs = filter_cls
             filters.append(cls(**kwargs))
-        elif type(filter_cls) == type:
+        elif type(filter_cls) is type:
             filters.append(filter_cls())
         else:
             raise ValueError(

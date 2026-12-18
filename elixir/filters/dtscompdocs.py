@@ -1,6 +1,7 @@
 import re
 from urllib.parse import quote
-from .utils import Filter, FilterContext, encode_number, decode_number
+
+from .utils import Filter, FilterContext, decode_number, encode_number
 
 
 # Filter for DT compatible strings in documentation (B family) files

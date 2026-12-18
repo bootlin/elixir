@@ -1,1 +1,16 @@
 line-length = 100
+
+[lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "EXE", "PLR0402", "RUF100"]
+ignore = [
+    "E501",  # long lines
+    "UP031",  # % formatting
+    "E731",  # lambdas assigned to a name
+]
+
+[lint.per-file-ignores]
+"t/*" = ["E402"]
+"wsgi.py" = ["F401"]
+# Whitespace that the lexers have to handle
+"elixir/lexers/tests/test_c.py" = ["W291"]
+"elixir/lexers/tests/test_kconfig.py" = ["W293"]

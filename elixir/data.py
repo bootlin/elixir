@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 #  This file is part of Elixir, a source code cross-referencer.
 #
 #  Copyright (C) 2017--2020 Mikaël Bouillot <mikael.bouillot@bootlin.com>
@@ -18,12 +16,14 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-import bsddb3
-import re
-from . import lib
+import errno
 import os
 import os.path
-import errno
+import re
+
+import bsddb3
+
+from . import lib
 
 deflist_regex = re.compile(rb"(\d*)(\w)(\d*)(\w),?")
 deflist_macro_regex = re.compile(r"\dM\d+(\w)")
@@ -89,7 +89,7 @@ class DefList:
 
     def add_family(self, family):
         family = family.encode()
-        if not family in self.families.split(b","):
+        if family not in self.families.split(b","):
             if self.families != b"":
                 family = b"," + family
             self.families += family

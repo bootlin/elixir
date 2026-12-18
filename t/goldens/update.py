@@ -16,7 +16,7 @@ GOLDEN_DIR = Path(__file__).resolve().parent
 ROOT = GOLDEN_DIR.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from elixir.projects import PROJECTS, get_versions  # noqa: E402
+from elixir.projects import PROJECTS, get_versions
 
 
 def fetch_tags(urls):

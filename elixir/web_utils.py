@@ -1,12 +1,13 @@
+import logging
 import os
 import re
-import logging
+from typing import NamedTuple
 from urllib import parse
-from typing import Any, NamedTuple
+
 import falcon
 import jinja2
 
-from .lib import validFamily, run_cmd
+from .lib import run_cmd
 
 ELIXIR_DIR = os.path.normpath(os.path.dirname(__file__) + "/../")
 ELIXIR_REPO_LINK = "https://github.com/bootlin/elixir/"

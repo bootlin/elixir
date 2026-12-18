@@ -27,10 +27,10 @@ import pytest
 
 pytest.importorskip("bsddb3")
 
-from falcon import testing  # noqa: E402
+from falcon import testing
 
-from elixir import data, repo  # noqa: E402
-from elixir.web import get_application  # noqa: E402
+from elixir import data, repo
+from elixir.web import get_application
 
 
 def git(repo_dir, *args, **kwargs):

@@ -1,7 +1,8 @@
-import re
 import os
+import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, List
+
 from ..query import Query
 
 
@@ -31,8 +32,8 @@ class FilterContext:
 # The second part runs on HTML, replacing markings left by the first part with HTML code.
 # path_exceptions: list of regexes, disables filter if path of the filtered file matches a regex from the list
 class Filter:
-    def __init__(self, path_exceptions: List[str] = []):
-        self.path_exceptions = path_exceptions
+    def __init__(self, path_exceptions: list[str] = None):
+        self.path_exceptions = path_exceptions if path_exceptions is not None else []
 
     # Return True if filter can be applied to file with path
     def check_if_applies(self, ctx: FilterContext) -> bool:

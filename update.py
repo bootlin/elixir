@@ -25,13 +25,11 @@
 import os
 import sys
 from sys import argv
-from threading import Thread, Lock, Event, Condition
+from threading import Condition, Event, Lock, Thread
 
-from elixir.lexers import TokenType
-import elixir.lib as lib
-from elixir import parse, projects, repo
-import elixir.data as data
+from elixir import data, lib, parse, projects, repo
 from elixir.data import PathList
+from elixir.lexers import TokenType
 from elixir.project_utils import get_lexer
 from find_compatible_dts import FindCompatibleDTS
 
@@ -282,7 +280,7 @@ class UpdateDefs(Thread):
                 [(blob, filename, family) for _, blob, filename, family in chunk]
             )
 
-            for (idx, _, _, family), lines in zip(chunk, chunk_lines):
+            for (idx, _, _, family), lines in zip(chunk, chunk_lines, strict=True):
                 idents |= self.store_definitions(idx, family, lines)
 
         update_defs_caches(idents)
@@ -291,8 +289,8 @@ class UpdateDefs(Thread):
     def store_definitions(self, idx, family, lines):
         idents = set()
         with defs_lock:
-            for l in lines:
-                ident, type, line = l.split(b" ")
+            for ln in lines:
+                ident, type, line = ln.split(b" ")
                 type = type.decode()
                 line = int(line.decode())
 
@@ -360,7 +358,7 @@ class UpdateRefs(Thread):
                 filename = file_paths[idx].decode()
 
             family = lib.getFileFamily(os.path.basename(filename))
-            if family == None:
+            if family is None:
                 continue
 
             lexer = get_lexer(filename, project)
@@ -455,13 +453,13 @@ class UpdateDocs(Thread):
         for chunk in blob_chunks(idxes, "docs", tags_docs):
             chunk_lines = parse.parse_docs([blob for _, blob, _, _ in chunk])
 
-            for (idx, _, _, family), lines in zip(chunk, chunk_lines):
+            for (idx, _, _, family), lines in zip(chunk, chunk_lines, strict=True):
                 self.store_doc_comments(idx, family, lines)
 
     def store_doc_comments(self, idx, family, lines):
         with docs_lock:
-            for l in lines:
-                ident, line = l.split(b" ")
+            for ln in lines:
+                ident, line = ln.split(b" ")
                 line = int(line.decode())
 
                 if db.docs.exists(ident):
@@ -526,8 +524,8 @@ class UpdateComps(Thread):
 
             lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps = {}
-            for l in lines:
-                ident, line = l.split(" ")
+            for ln in lines:
+                ident, line = ln.split(" ")
 
                 if ident in comps:
                     comps[ident] += "," + str(line)
@@ -588,7 +586,7 @@ class UpdateCompsDocs(Thread):
             if idx % 1000 == 0:
                 progress("comps_docs: " + str(idx), tags_comps_docs[0])
 
-            if not idx in bindings_idxes:  # Parse only bindings doc files
+            if idx not in bindings_idxes:  # Parse only bindings doc files
                 continue
 
             with hash_file_lock:
@@ -598,8 +596,8 @@ class UpdateCompsDocs(Thread):
             lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
             comps_docs = {}
             with comps_lock:
-                for l in lines:
-                    ident, line = l.split(" ")
+                for ln in lines:
+                    ident, line = ln.split(" ")
 
                     if db.comps.exists(ident):
                         if ident in comps_docs:
@@ -621,7 +619,7 @@ class UpdateCompsDocs(Thread):
 
 
 def progress(msg, current):
-    print("{} - {} ({:.1%})".format(project, msg, current / num_tags))
+    print(f"{project} - {msg} ({current / num_tags:.1%})")
 
 
 # Main

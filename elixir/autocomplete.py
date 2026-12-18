@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 #  This file is part of Elixir, a source code cross-referencer.
 #
 #  Copyright (C) 2017--2020 Maxime Chretien <maxime.chretien@bootlin.com>
@@ -17,16 +16,14 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-import sys
-import os
-import json
 from urllib import parse
-from bsddb3.db import DB_SET_RANGE
+
 import falcon
+from bsddb3.db import DB_SET_RANGE
 
 from .lib import autoBytes, validFamily
 from .query import get_query
-from .web_utils import validate_project, validate_ident
+from .web_utils import validate_ident, validate_project
 
 
 class AutocompleteResource:

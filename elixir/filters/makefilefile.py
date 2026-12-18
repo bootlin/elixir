@@ -1,5 +1,6 @@
-from os.path import dirname
 import re
+from os.path import dirname
+
 from .utils import Filter, FilterContext, decode_number, encode_number, filename_without_ext_matches
 
 

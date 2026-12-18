@@ -1,5 +1,6 @@
 import re
-from .utils import Filter, FilterContext, encode_number, decode_number, extension_matches
+
+from .utils import Filter, FilterContext, decode_number, encode_number, extension_matches
 
 
 # Filters for dts includes as follows:

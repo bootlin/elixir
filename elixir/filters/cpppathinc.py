@@ -1,6 +1,6 @@
 import re
-from typing import List
-from .utils import Filter, FilterContext, encode_number, decode_number, extension_matches
+
+from .utils import Filter, FilterContext, decode_number, encode_number, extension_matches
 
 # Filters for cpp includes like these:
 # #include <file>
@@ -13,8 +13,8 @@ from .utils import Filter, FilterContext, encode_number, decode_number, extensio
 # prefix_path: a list of paths, will be used to replace the prefix path during the
 # untransform_formatted_code step
 class CppPathIncFilter(Filter):
-    def __init__(self, prefix_path: List[str] = ["include"], *args, **kwargs):
-        self.prefix_path = prefix_path
+    def __init__(self, prefix_path: list[str] = None, *args, **kwargs):
+        self.prefix_path = prefix_path if prefix_path is not None else ["include"]
         super().__init__(*args, **kwargs)
         self.cpppathinc = []
 

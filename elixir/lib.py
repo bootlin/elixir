@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 #  This file is part of Elixir, a source code cross-referencer.
 #
 #  Copyright (C) 2017  Mikaël Bouillot
@@ -18,10 +16,11 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-import sys
-import re
 import logging
-import subprocess, os
+import os
+import re
+import subprocess
+import sys
 
 from . import repo
 
@@ -29,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 def run_cmd(*args, env=None):
-    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    p = subprocess.run(args, capture_output=True, env=env)
     if len(p.stderr) != 0:
         logger.error("command %s printed to stderr: \n%s", str(args), p.stderr.decode("utf-8"))
     return p.stdout, p.returncode
