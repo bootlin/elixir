@@ -49,6 +49,17 @@ def test_identifier_query(client):
     assert "line 23" in result.text
 
 
+def test_popup(client):
+    url = "/testproj/v5.4/C/ident/"
+    popup = get(client, url + "gsb_buffer?popup")
+    assert popup.status_code == 200
+    assert popup.text.startswith('<div class="lxrident">')
+    assert popup.text in get(client, url + "gsb_buffer").text
+    popup = get(client, url + "none?popup")
+    assert popup.status_code == 200
+    assert "Unknown identifier" in popup.text
+
+
 def test_search_form(client):
     url = "/testproj/v5.4/ident"
     result = client.simulate_get(url, params={"i": " gsb_buffer ", "f": "C"})

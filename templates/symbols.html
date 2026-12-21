@@ -1,0 +1,41 @@
+<div class="lxrident">
+{% for title, type, symbols in symbol_sections %}
+    {% if symbols %}
+        <h2>{{ title }} in {{ symbols|length }} files {{- ' as a '+type if type else '' }}:</h2>
+        <ul>
+        {% for symbol in symbols %}
+            {% set url = source_base_url + '/' + symbol.path|e + '#L' %}
+            <li>
+            <a href="{{ url }}{{ symbol.lines[0] }}">
+                <strong>{{ symbol.path|e }}</strong>
+                {%- if symbol.lines|length == 1 %},
+                    line {{ symbol.lines[0] }}
+                {%- elif symbols|length > 100 %},
+                    <em>{{ symbol.lines|length }} times</em>
+                {% endif %}
+                {% if type %}
+                    <em>(as a {{ type }})</em>
+                {% endif %}
+            </a>
+            {% if symbol.lines|length > 1 and symbols|length <= 100 %}
+                <ul>
+                {% for line in symbol.lines %}
+                    <li><a href="{{ url }}{{ line }}">line {{ line }}</a>
+                {% endfor %}
+                </ul>
+            {% endif %}
+        {% endfor %}
+        </ul>
+    {% else %}
+        <h2>{{ title }}</h2>
+    {% endif %}
+{% else %}
+    <h2>Unknown identifier '{{ searched_ident|e }}'</h2>
+    {% if symbol_exists %}
+    <div id="error-details">
+        The '{{ searched_ident|e }}' symbol is defined in another version.
+        Elixir cannot efficiently tell where.
+    </div>
+    {% endif %}
+{% endfor %}
+</div>

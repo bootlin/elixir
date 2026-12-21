@@ -18,8 +18,9 @@
 
 import datetime
 import os
-from collections import OrderedDict, namedtuple
+from collections import namedtuple
 from collections.abc import Callable
+from itertools import groupby
 from re import search, sub
 from typing import Any
 from urllib import parse
@@ -32,7 +33,7 @@ from .autocomplete import AutocompleteResource
 from .families import FAMILIES, get_file_family, valid_family
 from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
-from .query import Query, SymbolInstance, open_queries
+from .query import Query, open_queries
 from .repo import decode
 from .web_utils import (
     CURRENT_DIR,
@@ -343,7 +344,7 @@ class IdentResource:
 
         resp.content_type = falcon.MEDIA_HTML
         resp.status, resp.text = generate_ident_page(
-            req.context, query, project, version, family, ident
+            req.context, query, project, version, family, ident, req.get_param("popup") is not None
         )
 
 
@@ -651,105 +652,59 @@ def generate_source_page(
     return (status, template.render(data))
 
 
-# Represents line in a file with URL to that line
-LineWithURL = namedtuple("LineWithURL", "lineno, url")
+# Returns (title, type, symbols) sections, those without symbols are only a title
+def get_symbol_sections(q: Query, version: str, family: str, ident: str) -> list[tuple]:
+    definitions = q.get_definitions(version, ident, family)
+    references = q.get_references(version, ident, family)
+    documentation = q.get_documentation(version, ident, family)
+    if not (definitions or references or documentation):
+        return []
 
-# Represents a symbol occurrence to be rendered by ident template
-# type : type of the symbol
-# path: path of the file that contains the symbol
-# lines: list of LineWithURL
-SymbolEntry = namedtuple("SymbolEntry", "type, path, lines")
-
-
-# Converts SymbolInstance into SymbolEntry
-# path of SymbolInstance will be appended to base_url
-def symbol_instance_to_entry(base_url: str, symbol: SymbolInstance) -> SymbolEntry:
-    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in symbol.lines]
-    return SymbolEntry(symbol.type, symbol.path, lines)
+    sections = []
+    if documentation:
+        sections.append(("Documented", None, documentation))
+    # They are sorted by type
+    for type, symbols in groupby(definitions, key=lambda symbol: symbol.type):
+        sections.append(("Defined", type, list(symbols)))
+    if not definitions:
+        sections.append(("No definitions found in the database", None, []))
+    if references:
+        sections.append(("Referenced", None, references))
+    else:
+        sections.append(("No references found in the database", None, []))
+    return sections
 
 
 # Generates response (status code and optionally HTML) of the `ident` route
-# basedir: path to data directory, ex: "/srv/elixir-data"
+# popup: only the symbols, that dynamic-references.js shows in source pages
 def generate_ident_page(
-    ctx: RequestContext, q: Query, project: str, version: str, family: str, ident: str
+    ctx: RequestContext,
+    q: Query,
+    project: str,
+    version: str,
+    family: str,
+    ident: str,
+    popup: bool,
 ) -> tuple[int, str]:
 
-    status = falcon.HTTP_OK
-    source_base_url = get_source_base_url(project, version)
-    symbol_definitions = q.get_definitions(version, ident, family)
-    symbol_references = q.get_references(version, ident, family)
-    symbol_doccomments = q.get_documentation(version, ident, family)
-    symbol_sections = []
-
-    if len(symbol_definitions) or len(symbol_references):
-        if len(symbol_doccomments):
-            symbol_sections.append(
-                {
-                    "title": "Documented",
-                    "symbols": {
-                        "_unknown": [
-                            symbol_instance_to_entry(source_base_url, sym)
-                            for sym in symbol_doccomments
-                        ]
-                    },
-                }
-            )
-
-        if len(symbol_definitions):
-            defs_by_type = OrderedDict({})
-
-            # TODO this should be a responsibility of Query
-            for sym in symbol_definitions:
-                if sym.type not in defs_by_type:
-                    defs_by_type[sym.type] = [symbol_instance_to_entry(source_base_url, sym)]
-                else:
-                    defs_by_type[sym.type].append(symbol_instance_to_entry(source_base_url, sym))
-
-            symbol_sections.append(
-                {
-                    "title": "Defined",
-                    "symbols": defs_by_type,
-                }
-            )
-        else:
-            symbol_sections.append(
-                {
-                    "message": "No definitions found in the database",
-                }
-            )
-
-        if len(symbol_references):
-            symbol_sections.append(
-                {
-                    "title": "Referenced",
-                    "symbols": {
-                        "_unknown": [
-                            symbol_instance_to_entry(source_base_url, sym)
-                            for sym in symbol_references
-                        ]
-                    },
-                }
-            )
-        else:
-            symbol_sections.append(
-                {
-                    "message": "No references found in the database",
-                }
-            )
-
-    elif ident != "":
-        status = falcon.HTTP_NOT_FOUND
-
-    get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
-
+    sections = get_symbol_sections(q, version, family, ident)
     data = {
-        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
         "searched_ident": ident,
-        "current_family": family,
-        "symbol_sections": symbol_sections,
+        "symbol_sections": sections,
+        "source_base_url": get_source_base_url(project, version),
         "symbol_exists": q.ident_exists(ident, family),
     }
+    if popup:
+        return falcon.HTTP_OK, ctx.jinja_env.get_template("symbols.html").render(data)
 
+    get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
+    data = {
+        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
+        **data,
+        "current_family": family,
+    }
+
+    status = falcon.HTTP_OK if sections else falcon.HTTP_NOT_FOUND
     template = ctx.jinja_env.get_template("ident.html")
     return (status, template.render(data))
 
