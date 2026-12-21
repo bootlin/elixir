@@ -32,11 +32,11 @@ def valid_family(family):
     return family in families
 
 
-def get_file_family(filename):
-    name, ext = os.path.splitext(filename)
-    name, ext = name.lower(), ext.lower()
+# The only place that knows which files are parsed, and as what
+def get_file_family(path):
+    name, ext = os.path.splitext(os.path.basename(path).lower())
 
-    if ext in [".c", ".cc", ".cpp", ".c++", ".cxx", ".h", ".s"]:
+    if ext in [".c", ".cc", ".cpp", ".c++", ".cxx", ".h", ".hpp", ".s"]:
         return "C"  # C file family and ASM
     elif ext in [".dts", ".dtsi"]:
         return "D"  # Devicetree files

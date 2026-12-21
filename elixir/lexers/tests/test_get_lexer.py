@@ -1,7 +1,7 @@
 import unittest
 
+from elixir.lexers import get_lexer
 from elixir.lexers.lexers import CLexer, DTSLexer, GasLexer, KconfigLexer, MakefileLexer
-from elixir.project_utils import get_lexer
 
 
 def lexer_class(path, project):
@@ -18,6 +18,7 @@ class GetLexerTest(unittest.TestCase):
             "init/main.c",
             "drivers/i2c/i2c-core.h",
             "drivers/gpu/drm/amd/foo.cpp",
+            "include/foo.hpp",
             "drivers/net/ethernet/foo.cxx",
         ]:
             self.assertIs(lexer_class(path, "linux"), CLexer, path)

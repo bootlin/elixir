@@ -22,15 +22,14 @@
 # Throughout, an "idx" is the sequential number associated with a blob.
 # This is different from that blob's Git hash.
 
-import os
 import sys
 from sys import argv
 from threading import Condition, Event, Lock, Thread
 
 from elixir import data, families, lib, parse, projects, repo
 from elixir.data import PathList
-from elixir.lexers import TokenType
-from elixir.project_utils import get_lexer
+from elixir.lexers import get_lexer
+from elixir.lexers.utils import TokenType
 from find_compatible_dts import FindCompatibleDTS
 
 verbose = False
@@ -357,12 +356,8 @@ class UpdateRefs(Thread):
                 hash = db.hash.get(idx)
                 filename = file_paths[idx].decode()
 
-            family = families.get_file_family(os.path.basename(filename))
+            family = families.get_file_family(filename)
             if family is None:
-                continue
-
-            lexer = get_lexer(filename, project)
-            if lexer is None:
                 continue
 
             blob = repo.get_blob(repo_dir, hash)
@@ -378,7 +373,7 @@ class UpdateRefs(Thread):
 
             idents = {}
             with defs_lock:
-                for token_type, token, _, line in lexer(code).lex():
+                for token_type, token, _, line in get_lexer(filename, project)(code).lex():
                     if token_type == TokenType.ERROR:
                         print("error token: ", token, token_type, filename, line, file=sys.stderr)
                         continue

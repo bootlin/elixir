@@ -1,16 +1,16 @@
-from .lexers import CLexer as CLexer
-from .lexers import DTSLexer as DTSLexer
-from .lexers import GasLexer as GasLexer
-from .lexers import KconfigLexer as KconfigLexer
-from .lexers import MakefileLexer as MakefileLexer
-from .lexers import TokenType as TokenType
+import re
 
-# See project_lexers in elixir/project_utils.py
-default_lexers = {
-    r".*\.(c|h|cpp|hpp|c\+\+|cxx|cc)$": CLexer,
-    r".*\.s$": GasLexer,
-    r".*\.dts(i)?$": DTSLexer,
-    r"kconfig.*": KconfigLexer,
-    r"makefile.*": MakefileLexer,
-    r".*\.mk$": MakefileLexer,
-}
+from ..families import get_file_family
+from ..projects import PROJECTS
+from .lexers import CLexer, DTSLexer, GasLexer, KconfigLexer, MakefileLexer
+
+LEXERS = {"C": CLexer, "D": DTSLexer, "K": KconfigLexer, "M": MakefileLexer}
+
+
+def get_lexer(path, project):
+    """A function from code to a lexer, or None if files like this are not parsed"""
+    if path.lower().endswith(".s"):
+        match = re.match(r"/?arch/([^/]+)/", path.lower())
+        arch = PROJECTS[project].gas_archs.get(match.group(1)) if match else None
+        return lambda code: GasLexer(code, arch or "generic")
+    return LEXERS.get(get_file_family(path))

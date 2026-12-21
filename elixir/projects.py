@@ -24,7 +24,7 @@ menu and the latest version come from the names."""
 
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,9 @@ class Project:
     remotes: tuple = ()
     # Devicetree compatible strings
     dts_comp: bool = False
+    # The comment character of assembly files depends on the architecture:
+    # directory of arch/ -> syntax in GasLexer.gasm_comment_chars_map
+    gas_archs: dict = field(default_factory=dict)
 
 
 # The name is the tag
@@ -176,6 +179,23 @@ PROJECTS = {
         # Duplicate of v2.6.11
         r"|v2\.6\.11-tree",
         dts_comp=True,
+        gas_archs={
+            "alpha": "alpha",
+            "arc": "arc",
+            "arm": "arm32",
+            "csky": "csky",
+            "m68k": "m68k",
+            "microblaze": "microblaze",
+            "mips": "mips",
+            "openrisc": "openrisc",
+            "parisc": "parisc",
+            "s390": "s390",
+            "sh": "sh",
+            "sparc": "sparc",
+            "um": "x86",
+            "x86": "x86",
+            "xtensa": "xtensa",
+        },
     ),
     "llvm": Project(
         remotes=("https://github.com/llvm/llvm-project.git",),
@@ -235,6 +255,18 @@ PROJECTS = {
         rc=r".*-rc\d+",
         skip=r"(LABEL_|DENX-).*|.*-dont-use",
         dts_comp=True,
+        gas_archs={
+            "arc": "arc",
+            "arm": "arm32",
+            "m68k": "m68k",
+            "microblaze": "microblaze",
+            "mips": "mips",
+            "riscv": "riscv",
+            "sandbox": "x86",
+            "sh": "sh",
+            "x86": "x86",
+            "xtensa": "xtensa",
+        },
     ),
     "uclibc-ng": Project(
         remotes=("https://git.uclibc-ng.org/git/uclibc-ng.git",),
