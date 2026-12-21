@@ -3,9 +3,9 @@
 checksum()
 {
     # We don't checksum the full databases, that is slow. Instead, we checksum
-    # the list of database names and sizes. We never remove versions when
-    # indexing so the size will forever grow.
-    (cd "$1" && stat --printf="%n\t%s\n" */data/*.db) | \
+    # their names, sizes and modification times: the indexer leaves a database
+    # untouched when there is nothing new, and `cp -a` keeps the times.
+    (cd "$1" && stat --printf="%n\t%s\t%Y\n" */data/data.duckdb) | \
         sort | \
         sha256sum | \
         cut -d' ' -f1
@@ -43,15 +43,15 @@ update_index_nolock()
 
         test -z "$cold_data" && exit 1 # Last check before "rm -rf /*"!
         rm -rf "${cold_data:?}"/*
-        cp -r $hot_data/* "$cold_data/"
+        cp -a "$hot_data"/* "$cold_data/"
 
         # Not using `docker run --rm` to avoid losing logs.
         docker rm lxr-indexing || true
 
         docker run -i --name lxr-indexing		\
         	-v "$cold_data":/srv/elixir-data	\
-        	--entrypoint index elixir		\
-        	/srv/elixir-data --all
+        	--entrypoint elixir elixir		\
+        	-C /srv/elixir-data index --all
 
         # Only update the symlink when something new got indexed. We want to
         # avoid restarting the HTTP server container if nothing changed.
