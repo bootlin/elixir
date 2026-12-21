@@ -49,6 +49,21 @@ def test_identifier_query(client):
     assert "line 23" in result.text
 
 
+def test_search_form(client):
+    url = "/testproj/v5.4/ident"
+    result = client.simulate_get(url, params={"i": " gsb_buffer ", "f": "C"})
+    assert result.status_code == 301
+    assert result.headers["location"] == "/testproj/v5.4/C/ident/gsb_buffer"
+    result = client.simulate_get(url, params={"f": "C"})
+    assert result.headers["location"] == "/testproj/v5.4/source"
+    assert client.simulate_get(url, params={"i": " "}).status_code == 400
+
+
+def test_post(client):
+    for url in ("ident", "ident/gsb_buffer", "C/ident/gsb_buffer"):
+        assert client.simulate_post(f"/testproj/v5.4/{url}").status_code == 405
+
+
 def test_doc_comment_query_nonexistent(client):
     result = get(client, "/testproj/v5.4/ident/SOME_NONEXISTENT_IDENTIFIER_XYZZY_PLUGH")
     assert result.headers["content-type"].startswith("text/html")

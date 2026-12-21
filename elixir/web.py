@@ -173,7 +173,7 @@ def get_latest_version(query, project, rc=False):
 
 
 # Validates project and version, returns project, version and query.
-# Redirects GET requests with the tag or a former name of a version.
+# Redirects requests with the tag or a former name of a version.
 # To be used in project/version URLs
 def validate_project_and_version(req, project, version):
     ctx = req.context
@@ -203,7 +203,7 @@ def validate_project_and_version(req, project, version):
             status=falcon.HTTP_NOT_FOUND,
         )
 
-    if name != version and req.method == "GET":
+    if name != version:
         query.close()
         parts = req.path.split("/")
         parts[2] = parse.quote(name, safe="")
@@ -250,10 +250,10 @@ class IndexResource:
         return
 
 
-# Handles source URLs
+# Handles source URLs, those of the root directory have no path
 # Path parameters are assumed to be unquoted by converters
 class SourceResource:
-    def on_get(self, req, resp, project: str, version: str, path: str):
+    def on_get(self, req, resp, project: str, version: str, path: str = ""):
         project, version, query = validate_project_and_version(req, project, version)
 
         if not path.startswith("/") and len(path) != 0:
@@ -293,13 +293,6 @@ class SourceResource:
         query.close()
 
 
-# Handles source URLs without a path, ex. '/u-boot/v2023.10/source'.
-# Note lack of trailing slash
-class SourceWithoutPathResource(SourceResource):
-    def on_get(self, req, resp, project: str, version: str):
-        return super().on_get(req, resp, project, version, "")
-
-
 # Returns base url of ident pages
 # project and version assumed unquoted
 def get_ident_base_url(project: str, version: str, family: str | None = None) -> str:
@@ -317,31 +310,23 @@ def stringify_ident_path(project, version, family, ident) -> str:
     return path.rstrip("/")
 
 
-# Handles redirect from ident with form (POST/GET with query parameters)
-# to default ident URL format
-class IdentPostRedirectResource:
+# Handles the search form, redirects to the page of the identifier
+class IdentSearchResource:
     def on_get(self, req, resp, project: str, version: str):
-        get_ident = req.get_param("i", required=False)
-        get_family = req.get_param("f", required=False)
-        if get_ident is None:
-            project, version, _ = validate_project_and_version(req, project, version)
-            resp.status = falcon.HTTP_FOUND
-            resp.location = stringify_source_path(project, version, "")
-        else:
-            return self.handle(req, resp, project, version, get_ident, get_family)
-
-    def on_post(self, req, resp, project: str, version: str):
-        form = req.get_media()
-        post_ident = form.get("i")
-        post_family = form.get("f")
-        return self.handle(req, resp, project, version, post_ident, post_family)
-
-    def handle(self, req, resp, project: str, version: str, ident: str, family: str):
         project, version, query = validate_project_and_version(req, project, version)
 
+        ident = req.get_param("i")
+        if ident is None:
+            query.close()
+            resp.status = falcon.HTTP_FOUND
+            resp.location = stringify_source_path(project, version, "")
+            return
+
+        family = req.get_param("f")
         if not valid_family(family):
             family = "C"
 
+        ident = ident.strip()
         if not ident:
             raise ElixirProjectError(
                 "Error",
@@ -349,24 +334,19 @@ class IdentPostRedirectResource:
                 project=project,
                 version=version,
                 query=query,
-                extra_template_args={
-                    "searched_ident": parse.unquote(ident),
-                    "current_family": family,
-                },
+                extra_template_args={"current_family": family},
             )
 
-        ident = ident.strip()
         resp.status = falcon.HTTP_MOVED_PERMANENTLY
         resp.location = stringify_ident_path(project, version, family, ident)
 
         query.close()
 
 
-# Handles ident URLs when family is specified in the URL, both POST and GET
-# See IdentPostRedirectResource for behavior on POST
+# Handles ident URLs, the family is optional
 # Path parameters are assumed to be unquoted by converters
-class IdentResource(IdentPostRedirectResource):
-    def on_get(self, req, resp, project: str, version: str, family: str, ident: str):
+class IdentResource:
+    def on_get(self, req, resp, project: str, version: str, ident: str, family: str = "C"):
         project, version, query = validate_project_and_version(req, project, version)
 
         family = parse.unquote(family)
@@ -403,14 +383,6 @@ class IdentResource(IdentPostRedirectResource):
         )
 
         query.close()
-
-
-# Handles ident URLs when family is not specified in the URL
-# Also handles POST requests for ident URLs without family - IdentPostRedirectResource is
-# inherited from IdentResource
-class IdentWithoutFamilyResource(IdentResource):
-    def on_get(self, req, resp, project: str, version: str, ident: str):
-        super().on_get(req, resp, project, version, "C", ident)
 
 
 # Handles /{project}/{version} URL, without path
@@ -927,9 +899,9 @@ def get_application():
 
     app.add_route("/", IndexResource())
     app.add_route("/{project}/{version}/source/{path:path}", SourceResource())
-    app.add_route("/{project}/{version}/source", SourceWithoutPathResource())
-    app.add_route("/{project}/{version}/ident", IdentPostRedirectResource())
-    app.add_route("/{project}/{version}/ident/{ident}", IdentWithoutFamilyResource())
+    app.add_route("/{project}/{version}/source", SourceResource())
+    app.add_route("/{project}/{version}/ident", IdentSearchResource())
+    app.add_route("/{project}/{version}/ident/{ident}", IdentResource())
     app.add_route("/{project}/{version}/{family}/ident/{ident}", IdentResource())
 
     app.add_route("/acp", AutocompleteResource())
