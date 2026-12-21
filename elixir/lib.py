@@ -17,37 +17,7 @@
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import re
 import sys
-
-from . import repo
-
-tokenize_regex_dts = re.compile(
-    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|[^\w-])+)([\w-]+)?"""
-)
-tokenize_regex = re.compile(
-    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|\W)+)(\w+)?"""
-)
-
-
-def tokenize(data, family):
-    r = tokenize_regex_dts if family == "D" else tokenize_regex
-    pos = 0
-    for m in r.finditer(data):
-        # A word at the start of the file is returned with the first separator
-        yield data[pos : m.start()] + m.group(1)
-        yield m.group(4) or b""
-        pos = m.end()
-
-
-def tokenize_file(repo_dir, tag, file, family):
-    data = repo.get_file(repo_dir, tag, file).replace(b"\n", b"\001")
-    yield from tokenize(data, family)
-
-
-def unescape(bstr):
-    return bstr.replace(b"\1", b"\n")
-
 
 # List of tokens which we don't want to consider as identifiers
 # Typically for very frequent variable names and things redefined by #define

@@ -18,11 +18,13 @@
 
 import os
 import threading
-from io import BytesIO
+from io import StringIO
 from urllib import parse
 
-from . import data, families, lib, projects, repo
-from .lib import tokenize_file
+from . import data, projects, repo
+from .families import compatible_family, compatible_macro, get_file_family, ident_name
+from .lexers import get_lexer
+from .lexers.utils import TokenType
 from .repo import decode
 
 
@@ -166,36 +168,25 @@ class Query:
         return path.strip("/") in self.file_cache[version]
 
     # Returns the contents of the specified file
-    # Tokens are marked for further processing
+    # Identifiers that have a page are marked for further processing. They are
+    # found like when indexing references.
     # Example: v3.1-rc10 /Makefile
     def get_tokenized_file(self, version, path):
-        filename = os.path.basename(path)
-        family = families.get_file_family(filename)
+        text = decode(repo.get_file(self.repo_dir, self._tag(version), path))
+        family = get_file_family(path)
+        if family is None:
+            return text
 
-        if family is not None:
-            assert family in families.CACHED_DEFINITIONS_FAMILIES, (
-                f"family {family} must have its definitions cached"
-            )
-
-            buffer = BytesIO()
-            tokens = tokenize_file(self.repo_dir, self._tag(version), path, family)
-            even = True
-
-            prefix = b""
-            if family == "K":
-                prefix = b"CONFIG_"
-
-            for tok in tokens:
-                even = not even
-                tok2 = prefix + tok
-                if even and self.db.defs_cache[family].exists(tok2):
-                    tok = b"\033[31m" + tok2 + b"\033[0m"
-                else:
-                    tok = lib.unescape(tok)
-                buffer.write(tok)
-            return decode(buffer.getvalue())
-        else:
-            return decode(repo.get_file(self.repo_dir, self._tag(version), path))
+        defs_cache = self.db.defs_cache[family]
+        buffer = StringIO()
+        for token in get_lexer(path, self.project).lex(text):
+            code = token.token
+            if token.token_type == TokenType.IDENTIFIER:
+                name = ident_name(code, family)
+                if defs_cache.exists(name.encode()):
+                    code = f"\033[31m{name}\033[0m"
+            buffer.write(code)
+        return buffer.getvalue()
 
     # Returns the contents (trees or blobs) of the specified directory
     # as (type, name, size, permissions) lists
@@ -336,13 +327,13 @@ class Query:
                 if (
                     def_family == family
                     or family == "A"
-                    or families.compatible_macro(macros_this_ident, family)
+                    or compatible_macro(macros_this_ident, family)
                 ):
                     defs_buf.append((file_path, def_type, def_line))
                 def_idx, def_type, def_line, def_family = next(defs_this_ident)
 
             if ref_idx == file_idx:
-                if families.compatible_family(family, ref_family) or family == "A":
+                if compatible_family(family, ref_family) or family == "A":
                     refs_buf.append((file_path, ref_lines))
 
             if doc_idx == file_idx:  # TODO should this be a `while`?

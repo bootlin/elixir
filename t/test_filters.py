@@ -15,7 +15,7 @@ from elixir import repo
 from elixir.query import Query
 from elixir.web import generate_source
 
-IDENTS = {"foo", "size_t", "CONFIG_FOO", "my-label"}
+IDENTS = {"foo", "size_t", "CONFIG_FOO", "my_label"}
 COMPATIBLES = {"ti%2Cam33", "syscon"}
 FILES = {
     "/include/linux/foo.h",
@@ -34,6 +34,7 @@ class FakeDefsCache:
 class FakeQuery(Query):
     dts_comp_support = True
     repo_dir = None
+    project = "linux"
     db = SimpleNamespace(defs_cache=dict.fromkeys("CDKM", FakeDefsCache()))
 
     def __init__(self):
@@ -97,10 +98,10 @@ FOO = ("foo", "C/ident/foo")
         ("/a.c", '{ .compatible = "ti,am33" },\n', [("ti,am33", "B/ident/ti%2Cam33")]),
         (
             "/d/a.dts",
-            '/include/ "b.dtsi"\n&my-label {\n\tcompatible = "ti,am33", "syscon";\n};\n',
+            '/include/ "b.dtsi"\n&my_label {\n\tcompatible = "ti,am33", "syscon";\n};\n',
             [
                 ("b.dtsi", "source/d/b.dtsi"),
-                ("my-label", "D/ident/my-label"),
+                ("my_label", "D/ident/my_label"),
                 ("ti,am33", "B/ident/ti%2Cam33"),
                 ("syscon", "B/ident/syscon"),
             ],
@@ -155,3 +156,15 @@ def test_include_prefixes(links):
     expected = [("acl/acl.h", "source/src/plugins/acl/acl.h")]
     code = "#include <acl/acl.h>\n#include <stdio.h>\n"
     assert links("/src/vnet/a.c", code, project="vpp") == expected
+
+
+def test_words_that_are_not_indexed(links):
+    code = "config BAR\n\tbool\n\thelp\n\t  Not FOO\n\nconfig FOO\n"
+    assert links("/Kconfig", code) == [("FOO", "K/ident/CONFIG_FOO")]
+
+
+# bluez has Makefiles like this. If this regresses then the test hangs.
+def test_unclosed_string_with_many_escapes(links):
+    data = 'A = \\"x\\"\n' + "\tfile.c \\\n" * 200
+    for path in ("/Makefile", "/a.dts"):
+        assert links(path, data) == []
