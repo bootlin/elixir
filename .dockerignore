@@ -7,6 +7,9 @@ env
 venv/
 .venv/
 **/*.py[cod]
+**/*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
 **/*.db
 **/repo

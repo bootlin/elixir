@@ -49,8 +49,8 @@ def search(query, ident, family):
 
 def update(env):
     return subprocess.run(
-        [sys.executable, str(REPO_ROOT / "update.py")],
-        env=env.env(),
+        [sys.executable, "-m", "elixir", "-C", env.root, "update", "testproj"],
+        cwd=REPO_ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -539,6 +539,20 @@ def test_autocomplete_prefix_scan(query):
 
     keys = query.autocomplete_keys("nokia,", "B")
     assert keys == ["nokia,n800", "nokia,n810", "nokia,n8x0", "nokia,retu", "nokia,tahvo"]
+
+
+def test_cli_versions(testenv, capsys):
+    from elixir import cli
+
+    query = ["-C", testenv.root, "query", "testproj", "ident"]
+    outputs = []
+    for version in ("v5.4", "latest"):
+        cli.main([*query, version, "i2c_acpi_notify", "C"])
+        outputs.append(capsys.readouterr().out)
+    assert "drivers/i2c/i2c-core-acpi.c" in outputs[0]
+    assert outputs[0] == outputs[1]
+    with pytest.raises(SystemExit, match="unknown version v0.1"):
+        cli.main([*query, "v0.1", "i2c_acpi_notify", "C"])
 
 
 # Names are in byte order, not in that of a collation

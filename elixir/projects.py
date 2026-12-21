@@ -23,7 +23,6 @@ Projects only turn Git tags into version names, such as llvmorg-23.1.8 into
 menu and the latest version come from the names."""
 
 import re
-import sys
 from dataclasses import dataclass, field
 
 from . import filters
@@ -413,27 +412,3 @@ def version_menu(names):
             submenu.append(entry)
         menu.append((major, submenu))
     return menu
-
-
-def main():
-    usage = "usage: python3 -m elixir.projects {list | remotes PROJECT | versions PROJECT}"
-    if len(sys.argv) == 3 and sys.argv[2] not in PROJECTS:
-        sys.exit(f"{sys.argv[2]}: unknown project, add it to elixir/projects.py")
-    match sys.argv[1:]:
-        case ["list"]:
-            print(*(p for p, config in PROJECTS.items() if config.remotes), sep="\n")
-        case ["remotes", project]:
-            print(*PROJECTS[project].remotes, sep="\n")
-        case ["versions", project]:
-            # Reads tags, one per line
-            versions, unknown = get_versions(project, sys.stdin.read().splitlines())
-            for v in versions:
-                print(v.name, v.tag, *(["rc"] if v.is_rc else []))
-            for tag in unknown:
-                print("unknown tag", tag, file=sys.stderr)
-        case _:
-            sys.exit(usage)
-
-
-if __name__ == "__main__":
-    main()

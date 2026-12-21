@@ -19,6 +19,10 @@ def get_elixir_version_string():
     if version is not None and len(version) != 0:
         return version
 
+    # The Docker image has no .git
+    if not os.path.exists(os.path.join(CURRENT_DIR, ".git")):
+        return ""
+
     return repo.try_git(CURRENT_DIR, "rev-parse", "--short", "HEAD").decode().strip()
 
 

@@ -22,12 +22,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import functools
+import io
 import re
 from pathlib import Path
 
 import pytest
 
-from elixir import projects
+from elixir import cli, projects
 from elixir.projects import get_versions, latest_version, version_menu
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "goldens"
@@ -45,6 +46,14 @@ def recorded_versions(project):
 
 def names(versions):
     return [version.name for version in versions]
+
+
+def test_tags_command(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("release/15.1.0\nunexpected\n"))
+    cli.main(["tags", "freebsd"])
+    out, err = capsys.readouterr()
+    assert out == "15.1 release/15.1.0\n"
+    assert err == "unknown tag unexpected\n"
 
 
 def test_all_projects_are_recorded():

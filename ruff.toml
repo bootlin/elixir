@@ -10,6 +10,7 @@ ignore = [
 
 [lint.per-file-ignores]
 "t/*" = ["E402"]
+"t/lint_vulture_whitelist.py" = ["B018", "F821"]
 # Whitespace that the lexers have to handle
 "elixir/lexers/tests/test_c.py" = ["W291"]
 "elixir/lexers/tests/test_kconfig.py" = ["W293"]
