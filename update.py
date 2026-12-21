@@ -25,12 +25,12 @@
 import sys
 from sys import argv
 from threading import Condition, Event, Lock, Thread
+from urllib.parse import quote
 
 from elixir import data, families, lib, parse, projects, repo
 from elixir.data import PathList
 from elixir.lexers import get_lexer
 from elixir.lexers.utils import TokenType
-from find_compatible_dts import FindCompatibleDTS
 
 verbose = False
 
@@ -41,8 +41,6 @@ if project not in projects.PROJECTS:
     sys.exit(f"{project}: unknown project, add it to elixir/projects.py")
 
 dts_comp_support = int(projects.PROJECTS[project].dts_comp)
-
-compatibles_parser = FindCompatibleDTS()
 
 db = data.DB(lib.get_data_dir(), readonly=False, shared=True, dtscomp=dts_comp_support)
 
@@ -275,23 +273,21 @@ class UpdateDefs(Thread):
 
         idents = set()
         for chunk in blob_chunks(idxes, "defs", tags_defs):
-            chunk_lines = parse.parse_defs(
+            chunk_defs = parse.parse_defs(
                 [(blob, filename, family) for _, blob, filename, family in chunk]
             )
 
-            for (idx, _, _, family), lines in zip(chunk, chunk_lines, strict=True):
-                idents |= self.store_definitions(idx, family, lines)
+            for (idx, _, _, family), defs in zip(chunk, chunk_defs, strict=True):
+                idents |= self.store_definitions(idx, family, defs)
 
         update_defs_caches(idents)
 
     # Returns the identifiers stored
-    def store_definitions(self, idx, family, lines):
+    def store_definitions(self, idx, family, defs):
         idents = set()
         with defs_lock:
-            for ln in lines:
-                ident, type, line = ln.split(b" ")
-                type = type.decode()
-                line = int(line.decode())
+            for name, type, line in defs:
+                ident = name.encode()
 
                 defs_idxes[idx * idx_key_mod + line] = ident
 
@@ -446,17 +442,15 @@ class UpdateDocs(Thread):
         global hash_file_lock, docs_lock, tags_docs
 
         for chunk in blob_chunks(idxes, "docs", tags_docs):
-            chunk_lines = parse.parse_docs([blob for _, blob, _, _ in chunk])
+            chunk_docs = parse.parse_docs([blob for _, blob, _, _ in chunk])
 
-            for (idx, _, _, family), lines in zip(chunk, chunk_lines, strict=True):
-                self.store_doc_comments(idx, family, lines)
+            for (idx, _, _, family), docs in zip(chunk, chunk_docs, strict=True):
+                self.store_doc_comments(idx, family, docs)
 
-    def store_doc_comments(self, idx, family, lines):
+    def store_doc_comments(self, idx, family, docs):
         with docs_lock:
-            for ln in lines:
-                ident, line = ln.split(b" ")
-                line = int(line.decode())
-
+            for name, line in docs:
+                ident = name.encode()
                 if db.docs.exists(ident):
                     obj = db.docs.get(ident)
                 else:
@@ -517,11 +511,10 @@ class UpdateComps(Thread):
             if family in [None, "K", "M"]:
                 continue
 
-            lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
+            compatibles = parse.parse_compatibles(repo.get_blob(repo_dir, hash), family)
             comps = {}
-            for ln in lines:
-                ident, line = ln.split(" ")
-
+            for name, line in compatibles:
+                ident = quote(name)
                 if ident in comps:
                     comps[ident] += "," + str(line)
                 else:
@@ -588,12 +581,11 @@ class UpdateCompsDocs(Thread):
                 hash = db.hash.get(idx)
 
             family = "B"
-            lines = compatibles_parser.run(repo.get_blob_lines(repo_dir, hash), family)
+            compatibles = parse.parse_compatibles(repo.get_blob(repo_dir, hash), family)
             comps_docs = {}
             with comps_lock:
-                for ln in lines:
-                    ident, line = ln.split(" ")
-
+                for name, line in compatibles:
+                    ident = quote(name)
                     if db.comps.exists(ident):
                         if ident in comps_docs:
                             comps_docs[ident] += "," + str(line)

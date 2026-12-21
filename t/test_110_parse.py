@@ -52,8 +52,8 @@ def test_defs_chunk_same_basenames():
     out = parse.parse_defs([(a, b"a.c", "C"), (b, b"a.c", "C")])
     assert out[0] == parse.parse_defs([(a, b"a.c", "C")])[0]
     assert out[1] == parse.parse_defs([(b, b"a.c", "C")])[0]
-    assert b"only_a variable 2" in out[0]
-    assert b"only_b variable 2" in out[1]
+    assert ("only_a", "variable", 2) in out[0]
+    assert ("only_b", "variable", 2) in out[1]
 
 
 def test_defs_chunk_hostile_filenames():
@@ -61,7 +61,7 @@ def test_defs_chunk_hostile_filenames():
     names = [b"weird name.c", b"na\xefve.c", b"a|b\tc.c", b"x" * 300 + b".c", b".c"]
     out = parse.parse_defs([(blob, n, "C") for n in names])
     for lines in out:
-        assert lines == [b"gated function 1"]
+        assert lines == [("gated", "function", 1)]
 
 
 def test_defs_chunk_dts_and_kconfig():
@@ -70,8 +70,8 @@ def test_defs_chunk_dts_and_kconfig():
     out = parse.parse_defs(
         [(dts, b"board.dts", "D"), (kconfig, b"Kconfig", "K"), (b"readme", b"README", None)]
     )
-    assert out[0] == [b"lbl label 2"]
-    assert out[1] == [b"CONFIG_BAR config 4", b"CONFIG_FOO config 1"]
+    assert out[0] == [("lbl", "label", 2)]
+    assert out[1] == [("CONFIG_BAR", "config", 4), ("CONFIG_FOO", "config", 1)]
     assert out[2] == []
 
 
@@ -115,18 +115,27 @@ int g(void) { }
 	x
 """
     out = parse.parse_docs([blob])[0]
-    assert sorted(out) == [b"M 18", b"f 1", b"s 10"]
+    assert sorted(out) == [("M", 18), ("f", 1), ("s", 10)]
 
 
 def test_defs_assembly_and_special_names():
     blob = b"ENTRY(start)\nSYSCALL_DEFINE1(open, int, a)\n"
     assert parse.parse_defs([(blob, b"a.S", "C")]) == [
-        [b"start function 1", b"sys_open function 2"]
+        [("start", "function", 1), ("sys_open", "function", 2)]
     ]
     blob = b"#define CONFIG_X 1\n#define Y 1\n"
-    assert parse.parse_defs([(blob, b"a.h", "C")]) == [[b"Y macro 2"]]
+    assert parse.parse_defs([(blob, b"a.h", "C")]) == [[("Y", "macro", 2)]]
 
 
 def test_doc_comments_gate_keeps_ordinary_comments():
     blob = b'char *s = "/**";\nint f(void) { return 0; }\n'
     assert parse.parse_docs([blob]) == [[]]
+
+
+def test_compatibles():
+    blob = b'{ .compatible = "ti,a" }, { .compatible = "ti,b" },\n\n.compatible = "c"'
+    assert parse.parse_compatibles(blob, "C") == [("ti,a", 1), ("ti,b", 1), ("c", 3)]
+    blob = b'compatible = "ti,a", "b";\nstatus = "okay";\n'
+    assert parse.parse_compatibles(blob, "D") == [("ti,a", 1), ("b", 1)]
+    blob = b"- ti,a: x\n"
+    assert parse.parse_compatibles(blob, "B") == [("ti,a", 1)]

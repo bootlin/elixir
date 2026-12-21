@@ -18,14 +18,16 @@
 #  License along with Elixir (see the file COPYING); if not, see
 #  <http://www.gnu.org/licenses/>.
 
-"""Definitions and documentation comments of files, found with ctags.
+"""Definitions, documentation comments and compatible strings of files.
 
-Starting ctags is slow, so give it many files at once."""
+The first two use ctags. Starting it is slow, so give it many files at once."""
 
 import os
 import re
 import subprocess
 import tempfile
+
+from .repo import decode
 
 
 def _lines(data):
@@ -45,7 +47,8 @@ def _temp_name(i, filename):
 
 
 def _ctags(flags, files):
-    """From {key: (blob, filename)} to {key: [(name, kind, line number)]}"""
+    """From {key: (blob, filename)} to {key: [(name, kind, line number)]}, with
+    names as bytes"""
     tags = {key: [] for key in files}
     if not files:
         return tags
@@ -65,7 +68,8 @@ def _ctags(flags, files):
         # such as "operator ==", are skipped.
         fields = line.split(None, 4)
         if len(fields) > 3 and fields[3] in keys:
-            tags[keys[fields[3]]].append(tuple(fields[:3]))
+            name, kind, number = fields[:3]
+            tags[keys[fields[3]]].append((name, kind.decode(), int(number)))
     return tags
 
 
@@ -84,7 +88,7 @@ def _scan(blob, pattern, prefix=b""):
     for number, line in enumerate(_lines(blob), 1):
         m = pattern.match(line)
         if m:
-            yield prefix + m.group(1), b"function", b"%d" % number
+            yield prefix + m.group(1), "function", number
 
 
 def _family_defs(blob, family, tags):
@@ -100,8 +104,8 @@ def _family_defs(blob, family, tags):
 
 
 def parse_defs(files):
-    """From (blob, filename, family) files to a list of b"ident type line"
-    for each"""
+    """From (blob, filename, family) files to a list of (name, type, line) for
+    each"""
     out = [[] for _ in files]
     for family, flags in _DEFS_FLAGS.items():
         chunk = {
@@ -111,7 +115,7 @@ def parse_defs(files):
         }
         for i, tags in _ctags(flags, chunk).items():
             defs = _family_defs(files[i][0], family, tags)
-            out[i] = [b" ".join(definition) for definition in defs]
+            out[i] = [(decode(name), kind, line) for name, kind, line in defs]
     return out
 
 
@@ -143,7 +147,7 @@ def _doc_comments(blob, tags):
     lines = [None] + _lines(blob)  # as line numbers start at 1
 
     # Only the last definition of each line
-    definitions = {int(line): (name, kind) for name, kind, line in tags}
+    definitions = {line: (name, kind) for name, kind, line in tags}
 
     out = []
     for lineno in sorted(definitions, reverse=True):
@@ -152,10 +156,10 @@ def _doc_comments(blob, tags):
         name, kind = definitions[lineno]
 
         # Go to the first line of the definition
-        if kind == b"macro":
+        if kind == "macro":
             while lineno and not _DEFINE.match(lines[lineno]):
                 lineno -= 1
-        elif kind == b"function":
+        elif kind == "function":
             # The return type can be on its own line: "int\nfoo()"
             m = _FIRST_WORD.match(lines[lineno])
             if m and m.group(1) == name:
@@ -174,16 +178,39 @@ def _doc_comments(blob, tags):
             and _is_header(lines[lineno + 1], name)
             and _COMMENT_START.match(lines[lineno])
         ):
-            out.append(b"%s %d" % (name, lineno))
+            out.append((decode(name), lineno))
 
     return out
 
 
 def parse_docs(blobs):
-    """From C files to a list of b"ident line" for each, where line is the
-    one of the opening /**"""
+    """From C files to a list of (name, line) for each, where line is the one of
+    the opening /**"""
     chunk = {i: (blob, b"") for i, blob in enumerate(blobs) if b"/**" in blob}
     out = [[] for _ in blobs]
     for i, tags in _ctags(_DOCS_FLAGS, chunk).items():
         out[i] = _doc_comments(blobs[i], [tag for tag in tags if tag[0] != b"operator"])
+    return out
+
+
+_COMPATIBLE_C = re.compile(r"\s*{*\s*\.compatible\s*=\s*\"(.+?)\"")
+_COMPATIBLE_DTS = re.compile(r"\s*compatible")
+_QUOTED = re.compile(r'"(.+?)"')
+# This gives a lot of wrong results, but only a few files are parsed with it
+_COMPATIBLE_BINDINGS = re.compile(r"([\w-]+,?[\w-]+)")
+
+
+def parse_compatibles(blob, family):
+    """The (name, line) of the compatible strings of a C file, a devicetree or,
+    if family is B, a bindings document"""
+    out = []
+    for number, line in enumerate(_lines(blob), 1):
+        line = decode(line)
+        if family == "C":
+            names = _COMPATIBLE_C.findall(line)
+        elif family == "D":
+            names = _QUOTED.findall(line) if _COMPATIBLE_DTS.match(line) else []
+        else:
+            names = _COMPATIBLE_BINDINGS.findall(line)
+        out.extend((name, number) for name in names)
     return out

@@ -100,13 +100,6 @@ def get_blob(repo_dir, hash):
     return data
 
 
-def get_blob_lines(repo_dir, hash):
-    """Without the last line if it does not end with a newline"""
-    lines = get_blob(repo_dir, hash).split(b"\n")
-    del lines[-1]
-    return lines
-
-
 def _git_at(repo_dir, tag, path, *args):
     """Empty if the path, which starts with a slash, does not exist"""
     return try_git(repo_dir, *args, os.fsencode(tag) + b":" + os.fsencode(path[1:]))

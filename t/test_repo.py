@@ -87,13 +87,6 @@ def test_get_blob(repo_dir):
             assert repo.get_blob(repo_dir, hash) == content
 
 
-def test_get_blob_lines(repo_dir):
-    blobs = {path: hash for hash, _, path in repo.list_blobs(repo_dir, b"v1.0")}
-    assert repo.get_blob_lines(repo_dir, blobs[b"a.c"]) == [b"int a;"]
-    assert repo.get_blob_lines(repo_dir, blobs[b"partial"]) == [b"one"]
-    assert repo.get_blob_lines(repo_dir, blobs[b"k/.keep"]) == []
-
-
 def test_get_file(repo_dir):
     for path, content in FILES.items():
         assert repo.get_file(repo_dir, "v1.0", "/" + path) == content
