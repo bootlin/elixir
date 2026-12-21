@@ -1,0 +1,23 @@
+= Licensing of the code in `t/tree`
+
+`t/tree` holds code extracted from Linux v5.4 and Linux v7.3-rc2, that the
+tests index.
+
+The copied code is licensed as described in the https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/COPYING[COPYING] file included with
+Linux.  The v5.4 files all carry SPDX license identifiers of `GPL-2.0+` or
+`GPL-2.0-or-later`.  Per https://www.gnu.org/licenses/gpl-faq.en.html#AllCompatibility[GNU's compatibility table], GPL 2.0+ code can be used
+under GPLv3 provided the combination is under GPLv3.  Moreover, https://www.gnu.org/licenses/license-list.en.html#AGPLv3.0[GNU's overview
+of AGPLv3] indicates that its terms "effectively consist of the terms of GPLv3"
+plus the network-use paragraph.  Therefore, the developers have a good-faith
+belief that licensing these files under AGPLv3 is authorized.  (See also https://github.com/Freemius/wordpress-sdk/issues/166#issuecomment-310561976[this
+issue comment] for another example of a similar situation.)
+
+The v7.3-rc2 files are unmodified test data, kept verbatim with their
+upstream headers: the devicetrees and the bindings documents are
+`GPL-2.0-only`, `fixed.c` is `GPL-2.0-or-later`, and `i2c-cbus-gpio.c` and
+`retu-mfd.c` carry the kernel `COPYING` file's GNU General Public License
+terms (no SPDX line; in effect `GPL-2.0-only`).  As `GPL-2.0-only` is not
+compatible with AGPLv3, these files are redistributed as separate data
+files under their own upstream terms, not relicensed.  The one authored
+addition (`arch/arm/boot/dts/testproj-i2c.dts`) is
+`GPL-2.0-or-later` like the rest of Elixir.
