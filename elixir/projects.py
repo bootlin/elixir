@@ -36,10 +36,9 @@ class Version:
     is_rc: bool
 
     @property
-    def db_keys(self):
-        """Keys this version may have in the databases. It is the tag, but
-        older databases have 1.38.0, v15.1 and v4.22.0 for busybox, freebsd
-        and xen."""
+    def url_names(self):
+        """Names accepted in URLs. Versions used to be named after their tag,
+        or 1.38.0, v15.1 and v4.22.0 for busybox, freebsd and xen."""
         return (self.tag, self.name, "v" + self.name)
 
 

@@ -6,5 +6,6 @@ pytest==9.1.1
 # Pinned, as the formatting may change between versions
 ruff==0.17.7
 
-# Built from source, needs libdb-dev on Debian
-bsddb3==6.2.9
+# The file format can change between versions
+duckdb==1.5.5
+pyarrow==25.0.1

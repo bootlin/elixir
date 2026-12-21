@@ -74,7 +74,8 @@ def _ctags(flags, files):
     return tags
 
 
-_DEFS_FLAGS = {
+# The families of files that ctags parses
+DEFS_FLAGS = {
     "C": (b"--kinds-c=+p+x", b"--extras=-{anonymous}"),
     "K": (b"--language-force=kconfig", b"--kinds-kconfig=c", b"--extras-kconfig=-{configPrefixed}"),
     "D": (b"--language-force=dts",),
@@ -108,7 +109,7 @@ def parse_defs(files):
     """From (blob, filename, family) files to a list of (name, type, line) for
     each"""
     out = [[] for _ in files]
-    for family, flags in _DEFS_FLAGS.items():
+    for family, flags in DEFS_FLAGS.items():
         chunk = {
             i: (blob, os.fsencode(filename))
             for i, (blob, filename, f) in enumerate(files)

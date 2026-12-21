@@ -30,8 +30,8 @@ TREE = Path(__file__).resolve().parent / "tree"
 
 
 def docs(query, ident):
-    _, _, symbol_docs, _ = query.search_ident(TAG, ident, "C")
-    return [(s.path, str(s.line)) for s in symbol_docs]
+    symbol_docs = query.get_documentation(TAG, ident, "C")
+    return [(s.path, ",".join(map(str, s.lines))) for s in symbol_docs]
 
 
 # Spot-check some identifiers

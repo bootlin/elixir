@@ -7,6 +7,7 @@ import falcon
 import jinja2
 
 from . import repo
+from .query import Query
 
 CURRENT_DIR = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../")
 
@@ -30,7 +31,6 @@ def get_elixir_repo_url(version):
 
 # Elixir config, currently contains only path to directory with projects
 class Config(NamedTuple):
-    project_dir: str
     version_string: str
     repo_url: str
 
@@ -38,6 +38,7 @@ class Config(NamedTuple):
 # Basic information about handled request - current Elixir configuration and configured Jinja environment
 class RequestContext(NamedTuple):
     config: Config
+    queries: dict[str, Query]
     jinja_env: jinja2.Environment
 
 

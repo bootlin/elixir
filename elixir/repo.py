@@ -55,10 +55,10 @@ def git_lines(repo_dir, *args):
 
 
 def list_blobs(repo_dir, tag):
-    """(hash, filename, path) of all files of a tag. Paths with special
-    characters are quoted by Git."""
+    """(hash, filename, path) of all files of a tag"""
     blobs = []
-    for line in git_lines(repo_dir, "ls-tree", "-r", tag):
+    # Without -z, Git quotes the paths that have special characters
+    for line in git(repo_dir, "ls-tree", "-r", "-z", tag).split(b"\0")[:-1]:
         meta, path = line.split(b"\t", 1)
         _, type, hash = meta.split()
         if type == b"blob":

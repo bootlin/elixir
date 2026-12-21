@@ -28,6 +28,10 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
+# Indexing starts one process per CPU, which costs more than indexing t/tree
+if hasattr(os, "sched_setaffinity"):
+    os.sched_setaffinity(0, sorted(os.sched_getaffinity(0))[:4])
+
 PROJECT = "testproj"
 TAG = "v5.4"
 TREE = Path(__file__).resolve().parent / "tree"
@@ -38,13 +42,13 @@ class TestEnv:
 
     def __init__(self, root):
         self.root = str(root)
+        self.project_dir = str(root / PROJECT)
         self.repo_dir = str(root / PROJECT / "repo")
         self.data_dir = str(root / PROJECT / "data")
 
     def env(self):
         return {
             **os.environ,
-            "LXR_REPO_DIR": self.repo_dir,
             "LXR_DATA_DIR": self.data_dir,
         }
 
@@ -117,7 +121,7 @@ def testenv(tmp_path_factory):
 def query(testenv):
     from elixir.query import Query
 
-    q = Query(testenv.data_dir, testenv.repo_dir)
+    q = Query(testenv.project_dir)
     yield q
     q.close()
 

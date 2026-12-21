@@ -19,13 +19,31 @@
 """The families of files, and how identifiers are named in them"""
 
 import os
+from typing import NamedTuple
 
-# List all families supported by Elixir
-families = ["A", "B", "C", "D", "K", "M"]
 
-# Those families have databases that cache the content of definitions.db.
-# This allows faster lookup.
-CACHED_DEFINITIONS_FAMILIES = ["C", "K", "D", "M"]
+class Family(NamedTuple):
+    label: str | None  # in the search menu, None if it is not there
+    bit: int = 0  # in the columns def_fams and macro_fams of idents
+    # Families whose definitions are links in the files of this one
+    links: tuple[str, ...] = ()
+    # Families of the definitions and references that a search shows
+    defs: tuple[str, ...] = ()
+    refs: tuple[str, ...] = ()
+    # C macros are links and are shown too
+    c_macros: bool = False
+
+
+# Of files and searches. A and B are only for searches: compatible strings (B)
+# are defined in C files, used in devicetrees and documented in the bindings.
+FAMILIES = {
+    "A": Family("All symbols", defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M")),
+    "C": Family("C/CPP/ASM", bit=1, links=("C", "K"), defs=("C",), refs=("C",)),
+    "K": Family("Kconfig", bit=4, links=("K",), defs=("K",), refs=("C", "K", "M")),
+    "D": Family("Devicetree", bit=2, links=("D",), defs=("D",), refs=("D",), c_macros=True),
+    "B": Family("DT compatible"),
+    "M": Family(None, bit=8, links=("K",), defs=("M",)),
+}
 
 
 # Kconfig files have FOO, and other files CONFIG_FOO: both are named CONFIG_FOO
@@ -38,7 +56,7 @@ def is_config(name):
 
 
 def valid_family(family):
-    return family in families
+    return family in FAMILIES
 
 
 # The only place that knows which files are parsed, and as what
@@ -57,26 +75,3 @@ def get_file_family(path):
         return "M"  # Makefiles
     else:
         return None
-
-
-# 1 char values are file families
-# 2 chars values with a M are macros families
-compatibility_list = {"C": ["C", "K"], "K": ["K"], "D": ["D", "CM"], "M": ["K"]}
-
-
-# Check if families are compatible
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatible_family(file_family, requested_family):
-    return any(item in file_family for item in compatibility_list[requested_family])
-
-
-# Check if a macro is compatible with the requested family
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatible_macro(macro_family, requested_family):
-    result = False
-    for item in macro_family:
-        item += "M"
-        result = result or item in compatibility_list[requested_family]
-    return result

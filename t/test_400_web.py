@@ -126,3 +126,19 @@ def test_bindings_document_links_compatibles(client):
     assert result.text.count(link("i2c-cbus-gpio") + "i2c-cbus-gpio</a>") == 1
     assert "/B/ident/Required" not in result.text
     assert "KEEPDTSCOMPB" not in result.text
+
+
+# Such as a project whose first indexing has not started
+def test_project_without_database(tmp_path):
+    from falcon import testing
+
+    from elixir.web import get_application
+
+    (tmp_path / "musl" / "data").mkdir(parents=True)
+    (tmp_path / "musl" / "repo").mkdir()
+    client = testing.TestClient(get_application(str(tmp_path)))
+
+    assert get(client, "/musl/latest/source").status_code == 404
+    assert get(client, "/musl/v1.0/ident/foo").status_code == 404
+    assert get(client, "/api/ident/musl/foo?version=latest").status_code == 404
+    assert get(client, "/acp?p=musl&q=foo&f=C").status_code == 404

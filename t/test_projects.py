@@ -83,10 +83,10 @@ def test_tags_do_not_share_a_name(project):
 
 
 @pytest.mark.parametrize("project", PROJECTS)
-def test_db_keys_are_not_ambiguous(project):
+def test_url_names_are_not_ambiguous(project):
     owner = {}
     for version in recorded_versions(project)[0]:
-        for key in set(version.db_keys):
+        for key in set(version.url_names):
             assert owner.setdefault(key, version) is version, key
 
 

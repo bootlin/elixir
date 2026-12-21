@@ -29,10 +29,10 @@ import jinja2
 
 from .api import ApiIdentGetterResource
 from .autocomplete import AutocompleteResource
-from .families import get_file_family, valid_family
+from .families import FAMILIES, get_file_family, valid_family
 from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
-from .query import Query, SymbolInstance, get_query
+from .query import Query, SymbolInstance, open_queries
 from .repo import decode
 from .web_utils import (
     CURRENT_DIR,
@@ -103,7 +103,7 @@ def get_error_page(req, resp, exception):
     report_error_details = generate_error_details(req, resp, exception.title, exception.description)
 
     template_ctx = {
-        "projects": get_projects(req.context.config.project_dir),
+        "projects": get_projects(req.context.queries),
         "topbar_families": TOPBAR_FAMILIES,
         "current_family": "A",
         "source_base_url": "/",
@@ -126,9 +126,9 @@ def get_error_page(req, resp, exception):
         version = exception.version
 
         get_url_with_new_version = lambda v: stringify_source_path(project, v, "/")
-        versions = get_version_menu(query.indexed.menu, get_url_with_new_version, version)
+        versions = get_version_menu(query.version_menu, get_url_with_new_version, version)
 
-        if version not in query.indexed.by_name:
+        if version not in query.versions:
             # If details about current version are not available, make base links
             # point to latest.
             # current_tag is not set to latest to avoid latest being highlighted in the sidebar
@@ -155,10 +155,6 @@ def get_error_page(req, resp, exception):
     template = req.context.jinja_env.get_template("error.html")
     result = template.render(template_ctx)
 
-    query = getattr(exception, "query", None)
-    if query is not None:
-        query.close()
-
     return result
 
 
@@ -171,7 +167,7 @@ def validate_project_and_version(req, project, version):
     if project is None:
         raise ElixirProjectError("Error", "Invalid project name")
 
-    query = get_query(ctx.config.project_dir, project)
+    query = ctx.queries.get(project)
     if not query:
         raise ElixirProjectError("Error", "Unknown project", status=falcon.HTTP_NOT_FOUND)
 
@@ -191,7 +187,6 @@ def validate_project_and_version(req, project, version):
         )
 
     if name != version:
-        query.close()
         parts = req.path.split("/")
         parts[2] = parse.quote(name, safe="")
         location = "/".join(parts)
@@ -224,7 +219,7 @@ class IndexResource:
         ctx = req.context
         project = DEFAULT_PROJECT
 
-        query = get_query(ctx.config.project_dir, project)
+        query = ctx.queries.get(project)
         if not query:
             raise ElixirProjectError(
                 "Error",
@@ -233,7 +228,6 @@ class IndexResource:
             )
 
         version = query.get_version_name("latest") or "latest"
-        query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, "/")
         return
@@ -272,8 +266,6 @@ class SourceResource:
                 req.context, query, project, version, path
             )
 
-        query.close()
-
 
 # Returns base url of ident pages
 # project and version assumed unquoted
@@ -299,7 +291,6 @@ class IdentSearchResource:
 
         ident = req.get_param("i")
         if ident is None:
-            query.close()
             resp.status = falcon.HTTP_FOUND
             resp.location = stringify_source_path(project, version, "")
             return
@@ -321,8 +312,6 @@ class IdentSearchResource:
 
         resp.status = falcon.HTTP_MOVED_PERMANENTLY
         resp.location = stringify_ident_path(project, version, family, ident)
-
-        query.close()
 
 
 # Handles ident URLs, the family is optional
@@ -357,15 +346,13 @@ class IdentResource:
             req.context, query, project, version, family, ident
         )
 
-        query.close()
-
 
 # Handles /{project}/{version} URL, without path
 class IncompleteURLRedirectResource:
     def on_get(self, req, resp, project: str, version: str = "latest"):
         ctx = req.context
 
-        query = get_query(ctx.config.project_dir, project)
+        query = ctx.queries.get(project)
         if not query:
             raise ElixirProjectError(
                 "Error",
@@ -376,7 +363,6 @@ class IncompleteURLRedirectResource:
         version = version or "latest"
         version = query.get_version_name(version) or version
 
-        query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, "/")
 
@@ -408,23 +394,7 @@ class UnknownPathResource:
 
 
 # File families available in the dropdown next to search input in the topbar
-TOPBAR_FAMILIES = {
-    "A": "All symbols",
-    "C": "C/CPP/ASM",
-    "K": "Kconfig",
-    "D": "Devicetree",
-    "B": "DT compatible",
-}
-
-
-# Returns a list of names of top-level directories in basedir
-def get_directories(basedir: str) -> list[str]:
-    directories = []
-    for filename in os.listdir(basedir):
-        filepath = os.path.join(basedir, filename)
-        if os.path.isdir(filepath):
-            directories.append(filename)
-    return sorted(directories)
+TOPBAR_FAMILIES = {name: family.label for name, family in FAMILIES.items() if family.label}
 
 
 # Tuple of project name and URL to root of that project
@@ -432,11 +402,8 @@ def get_directories(basedir: str) -> list[str]:
 ProjectEntry = namedtuple("ProjectEntry", "name, url")
 
 
-# Returns a list of ProjectEntry tuples of known projects stored in directory basedir
-def get_projects(basedir: str) -> list[ProjectEntry]:
-    return [
-        ProjectEntry(p, f"/{p}/latest/source") for p in get_directories(basedir) if p in PROJECTS
-    ]
+def get_projects(queries: dict[str, Query]) -> list[ProjectEntry]:
+    return [ProjectEntry(p, f"/{p}/latest/source") for p in queries]
 
 
 # Entry of the version menu in the sidebar
@@ -474,8 +441,8 @@ def get_layout_template_context(
     version: str,
 ) -> dict[str, Any]:
     return {
-        "projects": get_projects(ctx.config.project_dir),
-        "versions": get_version_menu(q.indexed.menu, get_url_with_new_version, version),
+        "projects": get_projects(ctx.queries),
+        "versions": get_version_menu(q.version_menu, get_url_with_new_version, version),
         "topbar_families": TOPBAR_FAMILIES,
         "elixir_version_string": ctx.config.version_string,
         "elixir_repo_url": ctx.config.repo_url,
@@ -582,12 +549,12 @@ DirectoryEntry = namedtuple("DirectoryEntry", "type, name, path, url, size")
 
 # Returns a list of DirectoryEntry objects with information about files in a directory
 # base_url: file URLs will be created by appending file path to this URL. It shouldn't end with a slash
-# tag: requested repository tag
+# version: requested version of the project
 # path: path to the directory in the repository
-def get_directory_entries(q: Query, base_url, tag: str, path: str) -> list[DirectoryEntry]:
+def get_directory_entries(q: Query, base_url, version: str, path: str) -> list[DirectoryEntry]:
     dir_entries = []
 
-    for type, name, size, perm in q.get_dir_contents(tag, path):
+    for type, name, size, perm in q.get_dir_contents(version, path):
         file_path = f"{path}/{name}"
 
         if type == "tree":
@@ -598,7 +565,7 @@ def get_directory_entries(q: Query, base_url, tag: str, path: str) -> list[Direc
             # 120000 permission means it's a symlink
             if perm == "120000":
                 dir_path = path if path.endswith("/") else path + "/"
-                link_contents = decode(q.get_file_raw(tag, file_path))
+                link_contents = decode(q.get_file_raw(version, file_path))
                 link_target_path = os.path.abspath(dir_path + link_contents)
 
                 dir_entries.append(
@@ -690,21 +657,14 @@ LineWithURL = namedtuple("LineWithURL", "lineno, url")
 # Represents a symbol occurrence to be rendered by ident template
 # type : type of the symbol
 # path: path of the file that contains the symbol
-# line: list of LineWithURL
+# lines: list of LineWithURL
 SymbolEntry = namedtuple("SymbolEntry", "type, path, lines")
 
 
 # Converts SymbolInstance into SymbolEntry
 # path of SymbolInstance will be appended to base_url
 def symbol_instance_to_entry(base_url: str, symbol: SymbolInstance) -> SymbolEntry:
-    # TODO this should be a responsibility of Query
-    if type(symbol.line) is str:
-        line_numbers = symbol.line.split(",")
-    else:
-        line_numbers = [symbol.line]
-
-    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in line_numbers]
-
+    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in symbol.lines]
     return SymbolEntry(symbol.type, symbol.path, lines)
 
 
@@ -716,9 +676,9 @@ def generate_ident_page(
 
     status = falcon.HTTP_OK
     source_base_url = get_source_base_url(project, version)
-    symbol_definitions, symbol_references, symbol_doccomments, symbol_exists = q.search_ident(
-        version, ident, family
-    )
+    symbol_definitions = q.get_definitions(version, ident, family)
+    symbol_references = q.get_references(version, ident, family)
+    symbol_doccomments = q.get_documentation(version, ident, family)
     symbol_sections = []
 
     if len(symbol_definitions) or len(symbol_references):
@@ -787,7 +747,7 @@ def generate_ident_page(
         "searched_ident": ident,
         "current_family": family,
         "symbol_sections": symbol_sections,
-        "symbol_exists": symbol_exists,
+        "symbol_exists": q.ident_exists(ident, family),
     }
 
     template = ctx.jinja_env.get_template("ident.html")
@@ -838,7 +798,8 @@ def error_serializer(req, resp, exception):
 # root: directory of all projects, ex: "/srv/elixir-data/"
 def get_application(root):
     context = RequestContext(
-        Config(root, ELIXIR_VERSION_STRING, ELIXIR_REPO_LINK),
+        Config(ELIXIR_VERSION_STRING, ELIXIR_REPO_LINK),
+        open_queries(root),
         get_jinja_env(),
     )
     app = falcon.App(

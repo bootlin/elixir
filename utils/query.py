@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import pathlib
 import sys
 
@@ -8,17 +9,21 @@ from elixir.query import Query
 
 
 def cmd_stats(q, **kwargs):
-    print("Versions: ", len(q.db.vers))
-    print("Blobs: ", len(q.db.blob))
-    if len(q.db.blob) != len(q.db.hash) or len(q.db.hash) != len(q.db.file):
-        print("Warning, number of blobs, hashes or files is not equal")
-    print("Definitions: ", len(q.db.defs))
-    print("References: ", len(q.db.refs))
+    db = q.db
+    print("Versions: ", db.execute("SELECT count(*) FROM versions").fetchone()[0])
+    print("Blobs: ", db.execute("SELECT count(*) FROM blobs").fetchone()[0])
+    print(
+        "Definitions: ",
+        db.execute(
+            "SELECT count(DISTINCT identid) FROM defs WHERE deftype <> 'compatible'"
+        ).fetchone()[0],
+    )
+    print("References: ", db.execute("SELECT count(DISTINCT identid) FROM refs").fetchone()[0])
 
 
 def cmd_versions(q, **kwargs):
-    for version in q.indexed.versions:
-        print(version.name)
+    for version in q.versions:
+        print(version)
 
 
 def get_version_name(q, version):
@@ -30,20 +35,17 @@ def get_version_name(q, version):
 
 def cmd_ident(q, version, ident, family, **kwargs):
     version = get_version_name(q, version)
-    symbol_definitions, symbol_references, symbol_doccomments, _ = q.search_ident(
-        version, ident, family
-    )
     print("Symbol Definitions:")
-    for symbol_definition in symbol_definitions:
-        print(symbol_definition)
+    for symbol in q.get_definitions(version, ident, family):
+        print(symbol)
 
     print("\nSymbol References:")
-    for symbol_reference in symbol_references:
-        print(symbol_reference)
+    for symbol in q.get_references(version, ident, family):
+        print(symbol)
 
     print("\nDocumented in:")
-    for symbol_doccomment in symbol_doccomments:
-        print(symbol_doccomment)
+    for symbol in q.get_documentation(version, ident, family):
+        print(symbol)
 
 
 def cmd_file(q, version, path, **kwargs):
@@ -55,7 +57,7 @@ def cmd_file(q, version, path, **kwargs):
 if __name__ == "__main__":
     import argparse
 
-    query = Query(lib.get_data_dir(), lib.get_repo_dir())
+    query = Query(os.path.dirname(os.path.abspath(lib.get_data_dir())))
 
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(required=True)

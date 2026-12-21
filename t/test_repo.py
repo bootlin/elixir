@@ -72,7 +72,7 @@ def test_list_blobs(repo_dir):
         (b".hidden", b".hidden"),
         (b"a.c", b"a.c"),
         (b"b.c", b"b.c"),
-        (rb'"d\303\251j\303\240.c"', rb'"d\303\251j\303\240.c"'),
+        ("d\xe9j\xe0.c".encode(), "d\xe9j\xe0.c".encode()),
         (b".keep", b"k/.keep"),
         (b"partial", b"partial"),
         (b"with space.c", b"with space.c"),
@@ -82,9 +82,7 @@ def test_list_blobs(repo_dir):
 
 def test_get_blob(repo_dir):
     for hash, _, path in repo.list_blobs(repo_dir, b"v1.0"):
-        content = FILES.get(path.decode())
-        if content is not None:
-            assert repo.get_blob(repo_dir, hash) == content
+        assert repo.get_blob(repo_dir, hash) == FILES[path.decode()]
 
 
 def test_get_file(repo_dir):

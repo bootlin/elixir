@@ -18,8 +18,14 @@
 import falcon
 
 from .families import valid_family
-from .query import get_query
 from .web_utils import validate_version
+
+
+# The line is a number for definitions, except those of compatible strings, and
+# a string such as "62,73" for everything else
+def symbol_to_json(symbol, single_line=False):
+    line = symbol.lines[0] if single_line else ",".join(map(str, symbol.lines))
+    return {"path": symbol.path, "line": line, "type": symbol.type}
 
 
 class ApiIdentGetterResource:
@@ -32,26 +38,23 @@ class ApiIdentGetterResource:
         if not valid_family(family):
             family = "C"
 
-        query = get_query(req.context.config.project_dir, project)
+        query = req.context.queries.get(project)
         if not query:
             resp.status = falcon.HTTP_NOT_FOUND
             return
 
         version = query.get_version_name(version)
         if version is None:
-            query.close()
             raise falcon.HTTPNotFound(title="Unknown version")
 
-        symbol_definitions, symbol_references, symbol_doccomments, _ = query.search_ident(
-            version, ident, family
-        )
+        definitions = query.get_definitions(version, ident, family)
+        references = query.get_references(version, ident, family)
+        documentation = query.get_documentation(version, ident, family)
 
         resp.status = falcon.HTTP_200
         resp.content_type = falcon.MEDIA_JSON
         resp.media = {
-            "definitions": [sym.__dict__ for sym in symbol_definitions],
-            "references": [sym.__dict__ for sym in symbol_references],
-            "documentations": [sym.__dict__ for sym in symbol_doccomments],
+            "definitions": [symbol_to_json(sym, family != "B") for sym in definitions],
+            "references": [symbol_to_json(sym) for sym in references],
+            "documentations": [symbol_to_json(sym) for sym in documentation],
         }
-
-        query.close()
