@@ -34,6 +34,7 @@ from .filters import get_filters
 from .filters.utils import FilterContext
 from .projects import PROJECTS
 from .query import Query, SymbolInstance, get_query
+from .repo import decode
 from .web_utils import (
     CURRENT_DIR,
     Config,
@@ -494,14 +495,14 @@ def generate_raw_source(resp, query, project, version, path):
         raise ElixirProjectError(
             "File not found",
             "This file does not exist.",
+            status=falcon.HTTP_NOT_FOUND,
             query=query,
             project=project,
             version=version,
         )
     else:
-        code = query.get_file_raw(version, path)
         resp.content_type = "application/octet-stream"
-        resp.text = code
+        resp.data = query.get_file_raw(version, path)
         resp.downloadable_as = path.split("/")[-1]
         # Cache for 24 hours
         resp.cache_control = ("max-age=86400",)
@@ -612,7 +613,7 @@ def get_directory_entries(q: Query, base_url, tag: str, path: str) -> list[Direc
             # 120000 permission means it's a symlink
             if perm == "120000":
                 dir_path = path if path.endswith("/") else path + "/"
-                link_contents = q.get_file_raw(tag, file_path)
+                link_contents = decode(q.get_file_raw(tag, file_path))
                 link_target_path = os.path.abspath(dir_path + link_contents)
 
                 dir_entries.append(

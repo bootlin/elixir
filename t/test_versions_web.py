@@ -46,7 +46,7 @@ class Site:
         """indexed: the keys in the database, by default the tags"""
         repo_dir = self.root / name / "repo"
         data_dir = self.root / name / "data"
-        repo_dir.mkdir(parents=True)
+        repo_dir.mkdir(parents=True, exist_ok=True)
         data_dir.mkdir()
         git(repo_dir, "init", "-q")
         (repo_dir / "Makefile").write_text("all:\n")
@@ -233,6 +233,17 @@ def test_names_that_did_not_change(site, project, tag, key):
 def test_indexed_tags_that_are_not_versions_keep_their_url(site, project, tag):
     site.add_project(project, [tag])
     assert site.get(f"/{project}/{tag}/source").status_code == 200
+
+
+def test_raw_file(site):
+    content = bytes(range(256))
+    (site.root / "musl" / "repo").mkdir(parents=True)
+    (site.root / "musl" / "repo" / "binary").write_bytes(content)
+    site.add_project("musl", ["v1.2.6"])
+    response = site.get("/musl/v1.2.6/source/binary?raw")
+    assert response.status_code == 200
+    assert response.content == content
+    assert site.get("/musl/v1.2.6/source/none?raw").status_code == 404
 
 
 @pytest.mark.parametrize("version", ["v9.9", "nonsense", "v1.2.7"])

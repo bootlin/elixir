@@ -221,8 +221,9 @@ class Query:
         else:
             return self.get_idents_defs(version, ident, family)
 
+    # Returns the bytes of a file
     def get_file_raw(self, version, path):
-        return decode(repo.get_file(self.repo_dir, self._tag(version), path))
+        return repo.get_file(self.repo_dir, self._tag(version), path)
 
     def get_idents_comps(self, version, ident):
 
