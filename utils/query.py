@@ -21,7 +21,15 @@ def cmd_versions(q, **kwargs):
         print(version.name)
 
 
+def get_version_name(q, version):
+    name = q.get_version_name(version)
+    if name is None:
+        sys.exit(f"unknown version {version}")
+    return name
+
+
 def cmd_ident(q, version, ident, family, **kwargs):
+    version = get_version_name(q, version)
     symbol_definitions, symbol_references, symbol_doccomments, _ = q.search_ident(
         version, ident, family
     )
@@ -39,6 +47,7 @@ def cmd_ident(q, version, ident, family, **kwargs):
 
 
 def cmd_file(q, version, path, **kwargs):
+    version = get_version_name(q, version)
     code = q.get_tokenized_file(version, path)
     print(code)
 

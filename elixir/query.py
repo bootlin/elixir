@@ -67,7 +67,7 @@ class IndexedVersions:
         self.versions = []  # newest first
         self.by_name = {}  # name -> Version
         self.keys = {}  # name -> key in the database
-        self.old_names = {}  # tag or former name -> name
+        self.old_names = {}  # tag, former name, latest or latest-rc -> name
 
         for version in projects.get_versions(project, tags)[0]:
             for key in version.db_keys:
@@ -78,6 +78,10 @@ class IndexedVersions:
                     for old_name in version.db_keys:
                         self.old_names[old_name] = version.name
                     break
+
+        if self.versions:
+            self.old_names["latest"] = projects.latest_version(self.versions).name
+            self.old_names["latest-rc"] = projects.latest_version(self.versions, rc=True).name
 
         self.menu = projects.version_menu(self.by_name)
 
@@ -116,8 +120,8 @@ class Query:
             self._indexed = get_indexed_versions(self.project, self.repo_dir, self.db)
         return self._indexed
 
-    # Returns the name of a version given by name, tag or former name, or None
-    # if it is not indexed. Tags that are no version are their own name.
+    # Returns the name of a version given by name, tag or former name, or as
+    # latest or latest-rc. None if it is not indexed. Tags that are no version are their own name.
     def get_version_name(self, version):
         if version in self.indexed.by_name:
             return version
@@ -216,11 +220,6 @@ class Query:
             return self.get_idents_comps(version, ident)
         else:
             return self.get_idents_defs(version, ident, family)
-
-    # Returns a name, or None if nothing is indexed
-    def get_latest_version(self, rc):
-        version = projects.latest_version(self.indexed.versions, rc)
-        return version.name if version else None
 
     def get_file_raw(self, version, path):
         return decode(repo.get_file(self.repo_dir, self._tag(version), path))

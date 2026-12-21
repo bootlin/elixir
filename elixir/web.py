@@ -132,7 +132,7 @@ def get_error_page(req, resp, exception):
             # If details about current version are not available, make base links
             # point to latest.
             # current_tag is not set to latest to avoid latest being highlighted in the sidebar
-            version = query.get_latest_version(rc=False) or "latest"
+            version = query.get_version_name("latest") or "latest"
 
         template_ctx = {
             **template_ctx,
@@ -162,18 +162,8 @@ def get_error_page(req, resp, exception):
     return result
 
 
-def get_latest_version(query, project, rc=False):
-    version = query.get_latest_version(rc=rc)
-    if version is None:
-        query.close()
-        raise ElixirProjectError(
-            "Error", f"No version of {project} is indexed", status=falcon.HTTP_NOT_FOUND
-        )
-    return version
-
-
 # Validates project and version, returns project, version and query.
-# Redirects requests with the tag or a former name of a version.
+# Redirects requests with latest, latest-rc, or the tag or a former name of a version.
 # To be used in project/version URLs
 def validate_project_and_version(req, project, version):
     ctx = req.context
@@ -188,9 +178,6 @@ def validate_project_and_version(req, project, version):
     version = validate_version(parse.unquote(version))
     if version is None:
         raise ElixirProjectError("Error", "Invalid version", project=project, query=query)
-
-    if version in ("latest", "latest-rc"):
-        return project, version, query
 
     name = query.get_version_name(version)
     if name is None:
@@ -210,6 +197,8 @@ def validate_project_and_version(req, project, version):
         location = "/".join(parts)
         if req.query_string:
             location += "?" + req.query_string
+        if version in ("latest", "latest-rc"):
+            raise falcon.HTTPFound(location)
         raise falcon.HTTPMovedPermanently(location)
 
     return project, name, query
@@ -243,7 +232,7 @@ class IndexResource:
                 status=falcon.HTTP_INTERNAL_SERVER_ERROR,
             )
 
-        version = get_latest_version(query, project)
+        version = query.get_version_name("latest") or "latest"
         query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, "/")
@@ -273,13 +262,6 @@ class SourceResource:
                 version=version,
                 query=query,
             )
-
-        if version in ("latest", "latest-rc"):
-            rc = version == "latest-rc"
-            version = get_latest_version(query, project, rc)
-            resp.status = falcon.HTTP_FOUND
-            resp.location = stringify_source_path(project, version, path)
-            return
 
         raw_param = req.get_param("raw")
         if raw_param is not None and raw_param.strip() != "0":
@@ -370,13 +352,6 @@ class IdentResource:
 
         ident = validated_ident
 
-        if version in ("latest", "latest-rc"):
-            rc = version == "latest-rc"
-            version = get_latest_version(query, project, rc)
-            resp.status = falcon.HTTP_FOUND
-            resp.location = stringify_ident_path(project, version, family, ident)
-            return
-
         resp.content_type = falcon.MEDIA_HTML
         resp.status, resp.text = generate_ident_page(
             req.context, query, project, version, family, ident
@@ -398,11 +373,8 @@ class IncompleteURLRedirectResource:
                 status=falcon.HTTP_INTERNAL_SERVER_ERROR,
             )
 
-        if version in ("latest", "latest-rc") or len(version) == 0:
-            rc = version == "latest-rc"
-            version = get_latest_version(query, project, rc)
-        else:
-            version = query.get_version_name(version) or version
+        version = version or "latest"
+        version = query.get_version_name(version) or version
 
         query.close()
         resp.status = falcon.HTTP_FOUND

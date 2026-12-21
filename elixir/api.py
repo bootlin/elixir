@@ -37,12 +37,7 @@ class ApiIdentGetterResource:
             resp.status = falcon.HTTP_NOT_FOUND
             return
 
-        if version in ("latest", "latest-rc"):
-            rc = version == "latest-rc"
-            version = query.get_latest_version(rc=rc)
-        else:
-            version = query.get_version_name(version)
-
+        version = query.get_version_name(version)
         if version is None:
             query.close()
             raise falcon.HTTPNotFound(title="Unknown version")
