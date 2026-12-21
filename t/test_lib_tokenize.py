@@ -18,7 +18,7 @@ from elixir.lib import tokenize
 
 
 def tokenize_pipeline(data, family):
-    # Like tokenizeFile()
+    # Like tokenize_file()
     return list(tokenize(data.replace(b"\n", b"\001"), family))
 
 

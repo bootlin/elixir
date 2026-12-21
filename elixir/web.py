@@ -32,7 +32,7 @@ from .api import ApiIdentGetterResource
 from .autocomplete import AutocompleteResource
 from .filters import get_filters
 from .filters.utils import FilterContext
-from .lib import getFileFamily, validFamily
+from .lib import get_file_family, valid_family
 from .projects import PROJECTS
 from .query import Query, SymbolInstance, get_query
 from .web_utils import (
@@ -373,7 +373,7 @@ class IdentPostRedirectResource:
     def handle(self, req, resp, project: str, version: str, ident: str, family: str):
         project, version, query = validate_project_and_version(req, project, version)
 
-        if not validFamily(family):
+        if not valid_family(family):
             family = "C"
 
         if not ident:
@@ -404,7 +404,7 @@ class IdentResource(IdentPostRedirectResource):
         project, version, query = validate_project_and_version(req, project, version)
 
         family = parse.unquote(family)
-        if not validFamily(family):
+        if not valid_family(family):
             family = "C"
 
         ident = parse.unquote(ident)
@@ -637,7 +637,7 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
     _, fname = os.path.split(path)
     _, extension = os.path.splitext(fname)
     extension = extension[1:].lower()
-    family = getFileFamily(fname)
+    family = get_file_family(fname)
 
     source_base_url = get_source_base_url(project, version)
 

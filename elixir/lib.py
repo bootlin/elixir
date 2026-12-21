@@ -34,7 +34,7 @@ def run_cmd(*args, env=None):
     return p.stdout, p.returncode
 
 
-tokenize_regex_D = re.compile(
+tokenize_regex_dts = re.compile(
     rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|[^\w-])+)([\w-]+)?"""
 )
 tokenize_regex = re.compile(
@@ -43,7 +43,7 @@ tokenize_regex = re.compile(
 
 
 def tokenize(data, family):
-    r = tokenize_regex_D if family == "D" else tokenize_regex
+    r = tokenize_regex_dts if family == "D" else tokenize_regex
     pos = 0
     for m in r.finditer(data):
         # A word at the start of the file is returned with the first separator
@@ -52,7 +52,7 @@ def tokenize(data, family):
         pos = m.end()
 
 
-def tokenizeFile(repo_dir, tag, file, family):
+def tokenize_file(repo_dir, tag, file, family):
     data = repo.get_file(repo_dir, tag, file).replace(b"\n", b"\001")
     yield from tokenize(data, family)
 
@@ -185,14 +185,14 @@ blacklist = (
 )
 
 
-def isIdent(bstr):
+def is_ident(bstr):
     if len(bstr) < 2 or bstr in blacklist or bstr.startswith(b"~"):
         return False
     else:
         return True
 
 
-def autoBytes(arg):
+def auto_bytes(arg):
     if type(arg) is str:
         arg = arg.encode()
     elif type(arg) is int:
@@ -200,7 +200,7 @@ def autoBytes(arg):
     return arg
 
 
-def getDataDir():
+def get_data_dir():
     try:
         return os.environ["LXR_DATA_DIR"]
     except KeyError:
@@ -208,7 +208,7 @@ def getDataDir():
         exit(1)
 
 
-def getRepoDir():
+def get_repo_dir():
     try:
         return os.environ["LXR_REPO_DIR"]
     except KeyError:
@@ -216,8 +216,8 @@ def getRepoDir():
         exit(1)
 
 
-def currentProject():
-    return os.path.basename(os.path.dirname(getDataDir()))
+def current_project():
+    return os.path.basename(os.path.dirname(get_data_dir()))
 
 
 # List all families supported by Elixir
@@ -228,11 +228,11 @@ families = ["A", "B", "C", "D", "K", "M"]
 CACHED_DEFINITIONS_FAMILIES = ["C", "K", "D", "M"]
 
 
-def validFamily(family):
+def valid_family(family):
     return family in families
 
 
-def getFileFamily(filename):
+def get_file_family(filename):
     name, ext = os.path.splitext(filename)
     name, ext = name.lower(), ext.lower()
 
@@ -258,14 +258,14 @@ compatibility_list = {"C": ["C", "K"], "K": ["K"], "D": ["D", "CM"], "M": ["K"]}
 # Check if families are compatible
 # First argument can be a list of different families
 # Second argument is the key for choosing the right array in the compatibility list
-def compatibleFamily(file_family, requested_family):
+def compatible_family(file_family, requested_family):
     return any(item in file_family for item in compatibility_list[requested_family])
 
 
 # Check if a macro is compatible with the requested family
 # First argument can be a list of different families
 # Second argument is the key for choosing the right array in the compatibility list
-def compatibleMacro(macro_family, requested_family):
+def compatible_macro(macro_family, requested_family):
     result = False
     for item in macro_family:
         item += "M"

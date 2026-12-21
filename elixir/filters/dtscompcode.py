@@ -29,20 +29,20 @@ class DtsCompCodeFilter(Filter):
         if compatible_search is None:
             return code
 
-        def keep_dtscompC(m):
+        def keep_dtscomp_c(m):
             self.dtscompC.append(m.group(4))
             return f'{m.group(1)}"__KEEPDTSCOMPC__{encode_number(len(self.dtscompC))}"'
 
         return re.sub(
             r"(\s*{*\s*\.(\033\[31m)?compatible(\033\[0m)?\s*=\s*)\"(.+?)\"",
-            keep_dtscompC,
+            keep_dtscomp_c,
             code,
             flags=re.MULTILINE,
         )
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
-        def replace_dtscompC(m):
+        def replace_dtscomp_c(m):
             i = self.dtscompC[decode_number(m.group(1)) - 1]
             return f'<a class="ident" href="{ctx.get_ident_url(i, "B")}">{i}</a>'
 
-        return re.sub("__KEEPDTSCOMPC__([A-J]+)", replace_dtscompC, html, flags=re.MULTILINE)
+        return re.sub("__KEEPDTSCOMPC__([A-J]+)", replace_dtscomp_c, html, flags=re.MULTILINE)

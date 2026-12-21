@@ -17,7 +17,7 @@
 
 import falcon
 
-from .lib import validFamily
+from .lib import valid_family
 from .query import get_query
 from .web_utils import validate_version
 
@@ -29,7 +29,7 @@ class ApiIdentGetterResource:
             raise falcon.HTTPInvalidParam("", "version")
 
         family = req.get_param("family")
-        if not validFamily(family):
+        if not valid_family(family):
             family = "C"
 
         query = get_query(req.context.config.project_dir, project)

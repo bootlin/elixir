@@ -64,7 +64,7 @@ project_lexers = {
 # Returns the entry of the above tables for a path, or None if no lexer
 # matches or if the file has no family.
 def get_lexer_class(path: str, project_name: str):
-    if lib.getFileFamily(os.path.basename(path)) is None:
+    if lib.get_file_family(os.path.basename(path)) is None:
         return None
 
     lexers = project_lexers.get(project_name, default_lexers)

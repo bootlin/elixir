@@ -30,7 +30,7 @@ deflist_macro_regex = re.compile(r"\dM\d+(\w)")
 
 ##################################################################################
 
-defTypeR = {
+DEFTYPES = {
     "c": "config",
     "d": "define",
     "e": "enum",
@@ -47,11 +47,11 @@ defTypeR = {
     "x": "externvar",
 }
 
-defTypeD = {v: k for k, v in defTypeR.items()}
+DEFTYPE_LETTERS = {v: k for k, v in DEFTYPES.items()}
 
 ##################################################################################
 
-maxId = 999999999
+MAX_ID = 999999999
 
 
 class DefList:
@@ -68,17 +68,17 @@ class DefList:
         entries.sort(key=lambda x: int(x[0]))
         for id, type, line, family in entries:
             id = int(id)
-            type = defTypeR[type.decode()]
+            type = DEFTYPES[type.decode()]
             line = int(line)
             family = family.decode()
             yield id, type, line, family
         if dummy:
-            yield maxId, None, None, None
+            yield MAX_ID, None, None, None
 
     def append(self, id, type, line, family):
-        if type not in defTypeD:
+        if type not in DEFTYPE_LETTERS:
             return
-        p = str(id) + defTypeD[type] + str(line) + family
+        p = str(id) + DEFTYPE_LETTERS[type] + str(line) + family
         if self.data != b"":
             p = "," + p
         self.data += p.encode()
@@ -115,7 +115,7 @@ class PathList:
             path = path.decode()
             yield id, path
         if dummy:
-            yield maxId, None
+            yield MAX_ID, None
 
     def append(self, id, path):
         p = str(id).encode() + b" " + path + b"\n"
@@ -142,7 +142,7 @@ class RefList:
             d = d.decode()
             yield b, c, d
         if dummy:
-            yield maxId, None, None
+            yield MAX_ID, None, None
 
     def append(self, id, lines, family):
         p = str(id) + ":" + lines + ":" + family + "\n"
@@ -153,7 +153,7 @@ class RefList:
 
 
 class BsdDB:
-    def __init__(self, filename, readonly, contentType, shared=False):
+    def __init__(self, filename, readonly, content_type, shared=False):
         self.filename = filename
         self.db = bsddb3.db.DB()
         flags = bsddb3.db.DB_THREAD if shared else 0
@@ -164,14 +164,14 @@ class BsdDB:
         else:
             flags |= bsddb3.db.DB_CREATE
             self.db.open(filename, flags=flags, mode=0o644, dbtype=bsddb3.db.DB_BTREE)
-        self.ctype = contentType
+        self.ctype = content_type
 
     def exists(self, key):
-        key = lib.autoBytes(key)
+        key = lib.auto_bytes(key)
         return self.db.exists(key)
 
     def get(self, key):
-        key = lib.autoBytes(key)
+        key = lib.auto_bytes(key)
         p = self.db.get(key)
         return self.ctype(p) if p is not None else None
 
@@ -179,8 +179,8 @@ class BsdDB:
         return self.db.keys()
 
     def put(self, key, val, sync=False):
-        key = lib.autoBytes(key)
-        val = lib.autoBytes(val)
+        key = lib.auto_bytes(key)
+        val = lib.auto_bytes(val)
         if type(val) is not bytes:
             val = val.pack()
         self.db.put(key, val)
@@ -214,11 +214,11 @@ class DB:
         self.vers = BsdDB(dir + "/versions.db", ro, PathList, shared=shared)
         self.defs = BsdDB(dir + "/definitions.db", ro, DefList, shared=shared)
         self.defs_cache = {}
-        NOOP = lambda x: x
-        self.defs_cache["C"] = BsdDB(dir + "/definitions-cache-C.db", ro, NOOP, shared=shared)
-        self.defs_cache["K"] = BsdDB(dir + "/definitions-cache-K.db", ro, NOOP, shared=shared)
-        self.defs_cache["D"] = BsdDB(dir + "/definitions-cache-D.db", ro, NOOP, shared=shared)
-        self.defs_cache["M"] = BsdDB(dir + "/definitions-cache-M.db", ro, NOOP, shared=shared)
+        noop = lambda x: x
+        self.defs_cache["C"] = BsdDB(dir + "/definitions-cache-C.db", ro, noop, shared=shared)
+        self.defs_cache["K"] = BsdDB(dir + "/definitions-cache-K.db", ro, noop, shared=shared)
+        self.defs_cache["D"] = BsdDB(dir + "/definitions-cache-D.db", ro, noop, shared=shared)
+        self.defs_cache["M"] = BsdDB(dir + "/definitions-cache-M.db", ro, noop, shared=shared)
         assert sorted(self.defs_cache.keys()) == sorted(lib.CACHED_DEFINITIONS_FAMILIES)
         self.refs = BsdDB(dir + "/references.db", ro, RefList, shared=shared)
         self.docs = BsdDB(dir + "/doccomments.db", ro, RefList, shared=shared)

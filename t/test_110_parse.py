@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from elixir import parse
-from elixir.lib import getFileFamily
+from elixir.lib import get_file_family
 
 TREE = Path(__file__).resolve().parent / "tree"
 
@@ -32,7 +32,7 @@ def tree_files():
     for p in sorted(TREE.rglob("*")):
         if p.is_file():
             name = p.name.encode()
-            out.append((p.read_bytes(), name, getFileFamily(p.name)))
+            out.append((p.read_bytes(), name, get_file_family(p.name)))
     return out
 
 

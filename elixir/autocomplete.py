@@ -21,7 +21,7 @@ from urllib import parse
 import falcon
 from bsddb3.db import DB_SET_RANGE
 
-from .lib import autoBytes, validFamily
+from .lib import auto_bytes, valid_family
 from .query import get_query
 from .web_utils import validate_ident, validate_project
 
@@ -40,7 +40,7 @@ class AutocompleteResource:
         if project is None:
             raise falcon.HTTPInvalidParam("", "project")
 
-        if not validFamily(family):
+        if not valid_family(family):
             family = "C"
 
         query = get_query(req.context.config.project_dir, project)
@@ -60,7 +60,7 @@ class AutocompleteResource:
 
         i = 0
         cur = db.db.cursor()
-        query_bytes = autoBytes(parse.quote(ident_prefix))
+        query_bytes = auto_bytes(parse.quote(ident_prefix))
         # Find "the smallest key greater than or equal to the specified key"
         # https://docs.oracle.com/cd/E17276_01/html/api_reference/C/dbcget.html
         # In practice this should mean "the key that starts with provided prefix"

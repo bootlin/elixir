@@ -35,8 +35,8 @@ from find_compatible_dts import FindCompatibleDTS
 
 verbose = False
 
-project = lib.currentProject()
-repo_dir = lib.getRepoDir()
+project = lib.current_project()
+repo_dir = lib.get_repo_dir()
 
 if project not in projects.PROJECTS:
     sys.exit(f"{project}: unknown project, add it to elixir/projects.py")
@@ -45,7 +45,7 @@ dts_comp_support = int(projects.PROJECTS[project].dts_comp)
 
 compatibles_parser = FindCompatibleDTS()
 
-db = data.DB(lib.getDataDir(), readonly=False, shared=True, dtscomp=dts_comp_support)
+db = data.DB(lib.get_data_dir(), readonly=False, shared=True, dtscomp=dts_comp_support)
 
 # Number of cpu threads (+2 for version indexing)
 cpu = 10
@@ -214,7 +214,7 @@ def blob_chunks(idxes, name, counters):
             hash = db.hash.get(idx)
             filename = db.file.get(idx)
 
-        family = lib.getFileFamily(filename)
+        family = lib.get_file_family(filename)
         if family in [None, "M"]:
             continue
 
@@ -231,7 +231,7 @@ def update_defs_caches(idents):
     for key in idents:
         value = db.defs.get(key)
         for family in ["C", "K", "D", "M"]:
-            if lib.compatibleFamily(value.get_families(), family) or lib.compatibleMacro(
+            if lib.compatible_family(value.get_families(), family) or lib.compatible_macro(
                 value.get_macros(), family
             ):
                 db.defs_cache[family].put(key, b"")
@@ -298,7 +298,7 @@ class UpdateDefs(Thread):
 
                 if db.defs.exists(ident):
                     obj = db.defs.get(ident)
-                elif lib.isIdent(ident):
+                elif lib.is_ident(ident):
                     obj = data.DefList()
                 else:
                     continue
@@ -357,7 +357,7 @@ class UpdateRefs(Thread):
                 hash = db.hash.get(idx)
                 filename = file_paths[idx].decode()
 
-            family = lib.getFileFamily(os.path.basename(filename))
+            family = lib.get_file_family(os.path.basename(filename))
             if family is None:
                 continue
 
@@ -518,7 +518,7 @@ class UpdateComps(Thread):
                 hash = db.hash.get(idx)
                 filename = db.file.get(idx)
 
-            family = lib.getFileFamily(filename)
+            family = lib.get_file_family(filename)
             if family in [None, "K", "M"]:
                 continue
 

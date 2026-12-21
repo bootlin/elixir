@@ -34,9 +34,9 @@ class DtsCompDtsFilter(Filter):
         return re.sub(r"\s*compatible(.*?)$", sub_func, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
-        def replace_dtscompD(m):
+        def replace_dtscomp_d(m):
             i = self.dtscompD[decode_number(m.group(1)) - 1]
 
             return f'<a class="ident" href="{ctx.get_ident_url(i, "B")}">{i}</a>'
 
-        return re.sub("__KEEPDTSCOMPD__([A-J]+)", replace_dtscompD, html, flags=re.MULTILINE)
+        return re.sub("__KEEPDTSCOMPD__([A-J]+)", replace_dtscomp_d, html, flags=re.MULTILINE)

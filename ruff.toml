@@ -1,7 +1,7 @@
 line-length = 100
 
 [lint]
-select = ["E", "W", "F", "I", "B", "UP", "C4", "EXE", "PLR0402", "RUF100"]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "N", "EXE", "PLR0402", "RUF100"]
 ignore = [
     "E501",  # long lines
     "UP031",  # % formatting

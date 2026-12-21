@@ -46,7 +46,7 @@ def cmd_file(q, version, path, **kwargs):
 if __name__ == "__main__":
     import argparse
 
-    query = Query(lib.getDataDir(), lib.getRepoDir())
+    query = Query(lib.get_data_dir(), lib.get_repo_dir())
 
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(required=True)

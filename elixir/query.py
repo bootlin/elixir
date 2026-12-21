@@ -22,7 +22,7 @@ from io import BytesIO
 from urllib import parse
 
 from . import data, lib, projects, repo
-from .lib import decode, tokenizeFile
+from .lib import decode, tokenize_file
 
 
 class SymbolInstance:
@@ -165,7 +165,7 @@ class Query:
     # Example: v3.1-rc10 /Makefile
     def get_tokenized_file(self, version, path):
         filename = os.path.basename(path)
-        family = lib.getFileFamily(filename)
+        family = lib.get_file_family(filename)
 
         if family is not None:
             assert family in lib.CACHED_DEFINITIONS_FAMILIES, (
@@ -173,7 +173,7 @@ class Query:
             )
 
             buffer = BytesIO()
-            tokens = tokenizeFile(self.repo_dir, self._tag(version), path, family)
+            tokens = tokenize_file(self.repo_dir, self._tag(version), path, family)
             even = True
 
             prefix = b""
@@ -250,9 +250,9 @@ class Query:
 
         comps_idx, comps_lines, comps_family = next(comps)
         comps_docs_idx, comps_docs_lines, comps_docs_family = next(comps_docs)
-        compsCBuf = []  # C/CPP/ASM files
-        compsDBuf = []  # DT files
-        compsBBuf = []  # DT bindings docs files
+        comps_c_buf = []  # C/CPP/ASM files
+        comps_d_buf = []  # DT files
+        comps_b_buf = []  # DT bindings docs files
 
         for file_idx, file_path in files_this_version:
             while comps_idx < file_idx:
@@ -263,20 +263,20 @@ class Query:
 
             if comps_idx == file_idx:
                 if comps_family == "C":
-                    compsCBuf.append((file_path, comps_lines))
+                    comps_c_buf.append((file_path, comps_lines))
                 elif comps_family == "D":
-                    compsDBuf.append((file_path, comps_lines))
+                    comps_d_buf.append((file_path, comps_lines))
 
             if comps_docs_idx == file_idx:
-                compsBBuf.append((file_path, comps_docs_lines))
+                comps_b_buf.append((file_path, comps_docs_lines))
 
-        for path, cline in sorted(compsCBuf):
+        for path, cline in sorted(comps_c_buf):
             symbol_c.append(SymbolInstance(path, cline, "compatible"))
 
-        for path, dlines in sorted(compsDBuf):
+        for path, dlines in sorted(comps_d_buf):
             symbol_dts.append(SymbolInstance(path, dlines))
 
-        for path, blines in sorted(compsBBuf):
+        for path, blines in sorted(comps_b_buf):
             symbol_docs.append(SymbolInstance(path, blines))
 
         return symbol_c, symbol_dts, symbol_docs, True
@@ -317,9 +317,9 @@ class Query:
         ref_idx, ref_lines, ref_family = next(refs)
         doc_idx, doc_line, doc_family = next(docs)
 
-        dBuf = []
-        rBuf = []
-        docBuf = []
+        defs_buf = []
+        refs_buf = []
+        docs_buf = []
 
         for file_idx, file_path in files_this_version:
             # Advance defs, refs, and docs to the current file
@@ -330,33 +330,33 @@ class Query:
             while doc_idx < file_idx:
                 doc_idx, doc_line, doc_family = next(docs)
 
-            # Copy information about this identifier into dBuf, rBuf, and docBuf.
+            # Copy information about this identifier into defs_buf, refs_buf, and docs_buf.
             while def_idx == file_idx:
                 if (
                     def_family == family
                     or family == "A"
-                    or lib.compatibleMacro(macros_this_ident, family)
+                    or lib.compatible_macro(macros_this_ident, family)
                 ):
-                    dBuf.append((file_path, def_type, def_line))
+                    defs_buf.append((file_path, def_type, def_line))
                 def_idx, def_type, def_line, def_family = next(defs_this_ident)
 
             if ref_idx == file_idx:
-                if lib.compatibleFamily(family, ref_family) or family == "A":
-                    rBuf.append((file_path, ref_lines))
+                if lib.compatible_family(family, ref_family) or family == "A":
+                    refs_buf.append((file_path, ref_lines))
 
             if doc_idx == file_idx:  # TODO should this be a `while`?
-                docBuf.append((file_path, doc_line))
+                docs_buf.append((file_path, doc_line))
 
-        # Sort dBuf by path name before sorting by type in the loop
-        dBuf.sort()
+        # Sort defs_buf by path name before sorting by type in the loop
+        defs_buf.sort()
 
-        for path, type, dline in sorted(dBuf, key=lambda d: d[1], reverse=True):
+        for path, type, dline in sorted(defs_buf, key=lambda d: d[1], reverse=True):
             symbol_definitions.append(SymbolInstance(path, dline, type))
 
-        for path, rlines in sorted(rBuf):
+        for path, rlines in sorted(refs_buf):
             symbol_references.append(SymbolInstance(path, rlines))
 
-        for path, docline in sorted(docBuf):
+        for path, docline in sorted(docs_buf):
             symbol_doccomments.append(SymbolInstance(path, docline))
 
         return symbol_definitions, symbol_references, symbol_doccomments, True

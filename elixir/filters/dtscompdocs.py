@@ -21,7 +21,7 @@ class DtsCompDocsFilter(Filter):
         )
 
     def transform_raw_code(self, ctx, code: str) -> str:
-        def keep_dtscompB(m):
+        def keep_dtscomp_b(m):
             text = m.group(1)
 
             if ctx.query.dts_comp_exists(quote(text)):
@@ -30,12 +30,12 @@ class DtsCompDocsFilter(Filter):
             else:
                 return m.group(0)
 
-        return re.sub(r"([\w-]+,?[\w-]+)", keep_dtscompB, code, flags=re.MULTILINE)
+        return re.sub(r"([\w-]+,?[\w-]+)", keep_dtscomp_b, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
-        def replace_dtscompB(m):
+        def replace_dtscomp_b(m):
             i = self.dtscompB[decode_number(m.group(1)) - 1]
 
             return f'<a class="ident" href="{ctx.get_ident_url(i, "B")}">{i}</a>'
 
-        return re.sub("__KEEPDTSCOMPB__([A-J]+)", replace_dtscompB, html, flags=re.MULTILINE)
+        return re.sub("__KEEPDTSCOMPB__([A-J]+)", replace_dtscomp_b, html, flags=re.MULTILINE)
