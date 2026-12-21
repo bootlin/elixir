@@ -373,7 +373,7 @@ class UpdateRefs(Thread):
 
             idents = {}
             with defs_lock:
-                for token_type, token, _, line in get_lexer(filename, project)(code).lex():
+                for token_type, token, _, line in get_lexer(filename, project).lex(code):
                     if token_type == TokenType.ERROR:
                         print("error token: ", token, token_type, filename, line, file=sys.stderr)
                         continue

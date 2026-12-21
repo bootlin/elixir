@@ -5,11 +5,11 @@ from elixir.lexers.lexers import CLexer, DTSLexer, GasLexer, KconfigLexer, Makef
 
 
 def lexer_class(path, project):
-    """The class get_lexer() would instantiate for path, or None"""
+    """The class of the lexer for path, or None"""
     lexer = get_lexer(path, project)
     if lexer is None:
         return None
-    return type(lexer(""))
+    return type(lexer)
 
 
 class GetLexerTest(unittest.TestCase):
@@ -62,26 +62,26 @@ class GetLexerTest(unittest.TestCase):
             "arch/um/sys-x86_64/foo.S": "x86",
         }
         for path, arch in cases.items():
-            lexer = get_lexer(path, "linux")("")
+            lexer = get_lexer(path, "linux")
             self.assertIsInstance(lexer, GasLexer, path)
             self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map[arch], path)
 
     def test_gas_arch_not_confused_by_prefix(self):
-        lexer = get_lexer("arch/arm64/kernel/head.S", "linux")("")
+        lexer = get_lexer("arch/arm64/kernel/head.S", "linux")
         self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map["generic"])
 
     def test_gas_outside_arch(self):
         for path in ["lib/foo.S", "mm/foo.s", "foo/bar.S"]:
-            lexer = get_lexer(path, "linux")("")
+            lexer = get_lexer(path, "linux")
             self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map["generic"], path)
 
     def test_uboot_project(self):
         self.assertIs(lexer_class("arch/riscv/kernel/foo.S", "u-boot"), GasLexer)
-        lexer = get_lexer("arch/riscv/kernel/foo.S", "u-boot")("")
+        lexer = get_lexer("arch/riscv/kernel/foo.S", "u-boot")
         self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map["riscv"])
-        lexer = get_lexer("arch/arm/kernel/foo.S", "u-boot")("")
+        lexer = get_lexer("arch/arm/kernel/foo.S", "u-boot")
         self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map["arm32"])
-        lexer = get_lexer("arch/m68k/kernel/foo.S", "u-boot")("")
+        lexer = get_lexer("arch/m68k/kernel/foo.S", "u-boot")
         self.assertEqual(lexer.comment_chars, GasLexer.gasm_comment_chars_map["m68k"])
 
     def test_unknown_project_uses_defaults(self):

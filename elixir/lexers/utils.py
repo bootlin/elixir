@@ -89,72 +89,76 @@ class LexerContext:
         self.line = line
 
 
-def simple_lexer(rules, code):
-    if len(code) == 0:
-        return
+# Has no state: a lexer can be used for many files, by many threads
+class Lexer:
+    rules: list = []
 
-    # to avoid dealing with files without trailing newlines
-    if code[-1] != "\n":
-        code += "\n"
+    def __init__(self):
+        self._compiled = []
+        for rule, action in self.rules:
+            # string rules are actually match regex rules
+            if type(rule) is str:
+                self._compiled.append((match_regex(rule), action))
+            # rules can also be callables
+            elif callable(rule):
+                self._compiled.append((rule, action))
+            # rules can also be matchers - matchers get more information during parsing
+            elif isinstance(rule, FirstInLine):
+                self._compiled.append((rule.match, action))
 
-    rules_compiled = []
+    # Yields the tokens of code
+    def lex(self, code):
+        if len(code) == 0:
+            return
 
-    # compile rules
-    for rule, action in rules:
-        # string rules are actually match regex rules
-        if type(rule) is str:
-            rules_compiled.append((match_regex(rule), action))
-        # rules can also be callables
-        elif callable(rule):
-            rules_compiled.append((rule, action))
-        # rules can also be matchers - matchers get more information during parsing
-        elif isinstance(rule, FirstInLine):
-            rules_compiled.append((rule.match, action))
+        # to avoid dealing with files without trailing newlines
+        if code[-1] != "\n":
+            code += "\n"
 
-    pos = 0
-    line = 1
-    while pos < len(code):
-        rule_matched = False
-        for rule, action in rules_compiled:
-            match = rule(code, pos, line)
+        pos = 0
+        line = 1
+        while pos < len(code):
+            rule_matched = False
+            for rule, action in self._compiled:
+                match = rule(code, pos, line)
 
-            if match is not None:
-                span = match.span()
-                # if match is empty - continue
-                if span[0] == span[1]:
-                    continue
+                if match is not None:
+                    span = match.span()
+                    # if match is empty - continue
+                    if span[0] == span[1]:
+                        continue
 
-                rule_matched = True
+                    rule_matched = True
 
-                if isinstance(action, TokenType):
-                    token_obj = Token(action, code[span[0] : span[1]], span, line)
-                    yield token_obj
-                    line += code.count("\n", span[0], span[1])
-                    pos = span[1]
-                    break
-                elif callable(action):
-                    last_token = None
-                    for token in action(LexerContext(code, pos, line), match):
-                        last_token = token
-                        yield token
+                    if isinstance(action, TokenType):
+                        token_obj = Token(action, code[span[0] : span[1]], span, line)
+                        yield token_obj
+                        line += code.count("\n", span[0], span[1])
+                        pos = span[1]
+                        break
+                    elif callable(action):
+                        last_token = None
+                        for token in action(LexerContext(code, pos, line), match):
+                            last_token = token
+                            yield token
 
-                    if last_token is not None:
-                        pos = last_token.span[1]
-                        line = last_token.line + last_token.token.count("\n")
+                        if last_token is not None:
+                            pos = last_token.span[1]
+                            line = last_token.line + last_token.token.count("\n")
 
-                    break
-                else:
-                    raise Exception(f"invalid action {action}")
+                        break
+                    else:
+                        raise Exception(f"invalid action {action}")
 
-        # if no rules match, an error token with a single character is produced.
-        # this isn't always a big problem, hence it's the decision of the caller
-        # to decide whether to quit or continue
-        if not rule_matched:
-            token = Token(TokenType.ERROR, code[pos], (pos, pos + 1), line)
-            yield token
-            if code[pos] == "\n":
-                line += 1
-            pos += 1
+            # if no rules match, an error token with a single character is produced.
+            # this isn't always a big problem, hence it's the decision of the caller
+            # to decide whether to quit or continue
+            if not rule_matched:
+                token = Token(TokenType.ERROR, code[pos], (pos, pos + 1), line)
+                yield token
+                if code[pos] == "\n":
+                    line += 1
+                pos += 1
 
 
 # Combines regexes passed as arguments with pipe operator

@@ -59,7 +59,7 @@ class LexerTest(unittest.TestCase):
             lexer_options = {}
 
         code = code.lstrip()
-        tokens = list(self.lexer_cls(code, **lexer_options).lex())
+        tokens = list(self.lexer_cls(**lexer_options).lex(code))
         self.verify_positions(code, tokens)
         self.verify_lines(code, tokens)
 

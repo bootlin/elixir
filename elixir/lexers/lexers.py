@@ -3,12 +3,12 @@ import re
 from . import shared
 from .utils import (
     FirstInLine,
+    Lexer,
     Token,
     TokenType,
     match_token,
     regex_concat,
     regex_or,
-    simple_lexer,
     split_by_groups,
     token_from_match,
     token_from_string,
@@ -20,7 +20,7 @@ from .utils import (
 
 # https://en.cppreference.com/w/c/language
 # https://www.iso-9899.info/wiki/The_Standard
-class CLexer:
+class CLexer(Lexer):
     # NOTE: does not support unicode identifiers
     c_identifier = r"[a-zA-Z_][a-zA-Z_0-9]*"
 
@@ -41,15 +41,9 @@ class CLexer:
         (c_punctuation_extra, TokenType.PUNCTUATION),
     ]
 
-    def __init__(self, code):
-        self.code = code
-
-    def lex(self):
-        return simple_lexer(self.rules, self.code)
-
 
 # https://www.devicetree.org/specifications/
-class DTSLexer:
+class DTSLexer(Lexer):
     # TODO handle macros separately
 
     # NOTE: previous versions would split identifiers by commas (and other special characters),
@@ -159,12 +153,6 @@ class DTSLexer:
         (dts_punctuation, TokenType.PUNCTUATION),
     ]
 
-    def __init__(self, code):
-        self.code = code
-
-    def lex(self):
-        return simple_lexer(self.rules, self.code)
-
 
 # https://www.kernel.org/doc/html/next/kbuild/kconfig-language.html#kconfig-syntax
 # https://www.kernel.org/doc/html/next/kbuild/kconfig-language.html#kconfig-hints
@@ -172,7 +160,7 @@ class DTSLexer:
 # TODO better macros calls support
 
 
-class KconfigLexer:
+class KconfigLexer(Lexer):
     hash_comment = r"#" + shared.singleline_comment_with_escapes_base
 
     # NOTE pretty much all kconfig identifiers either start uppercase or with a number. this saves us from parsing macro calls
@@ -276,15 +264,9 @@ class KconfigLexer:
         (r"[^\n]+", TokenType.SPECIAL),
     ]
 
-    def __init__(self, code):
-        self.code = code
-
-    def lex(self):
-        return simple_lexer(self.rules, self.code)
-
 
 # https://sourceware.org/binutils/docs/as.html#Syntax
-class GasLexer:
+class GasLexer(Lexer):
     # https://sourceware.org/binutils/docs/as.html#Symbol-Intro
     # apparently dots are okay, BUT ctags removes the first dot from labels, for example. same with dollars
     # /musl/v1.2.5/source/src/string/aarch64/memcpy.S#L92
@@ -362,9 +344,10 @@ class GasLexer:
         (gasm_punctuation, TokenType.PUNCTUATION),
     ]
 
-    def __init__(self, code, arch="generic"):
-        self.code = code
+    def __init__(self, arch="generic"):
         self.comment_chars = self.gasm_comment_chars_map[arch]
+        self.rules = self.rules_before_comments + self.get_arch_rules() + self.rules_after_comments
+        super().__init__()
 
     def get_arch_rules(self):
         result = []
@@ -392,14 +375,9 @@ class GasLexer:
 
         return result
 
-    def lex(self):
-        rules = self.rules_before_comments + self.get_arch_rules() + self.rules_after_comments
-
-        return simple_lexer(rules, self.code)
-
 
 # https://www.gnu.org/software/make/manual/make.html
-class MakefileLexer:
+class MakefileLexer(Lexer):
     # https://pubs.opengroup.org/onlinepubs/007904975/utilities/make.html
 
     # NOTE same as in KConfig, we only care about screaming case names
@@ -420,9 +398,3 @@ class MakefileLexer:
         (make_minor_identifier, TokenType.SPECIAL),
         (make_punctuation, TokenType.PUNCTUATION),
     ]
-
-    def __init__(self, code):
-        self.code = code
-
-    def lex(self):
-        return simple_lexer(self.rules, self.code)
