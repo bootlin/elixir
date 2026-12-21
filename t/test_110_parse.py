@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from elixir import parse
-from elixir.lib import get_file_family
+from elixir.families import get_file_family
 
 TREE = Path(__file__).resolve().parent / "tree"
 

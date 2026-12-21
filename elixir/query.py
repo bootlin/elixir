@@ -21,8 +21,9 @@ import threading
 from io import BytesIO
 from urllib import parse
 
-from . import data, lib, projects, repo
-from .lib import decode, tokenize_file
+from . import data, families, lib, projects, repo
+from .lib import tokenize_file
+from .repo import decode
 
 
 class SymbolInstance:
@@ -165,10 +166,10 @@ class Query:
     # Example: v3.1-rc10 /Makefile
     def get_tokenized_file(self, version, path):
         filename = os.path.basename(path)
-        family = lib.get_file_family(filename)
+        family = families.get_file_family(filename)
 
         if family is not None:
-            assert family in lib.CACHED_DEFINITIONS_FAMILIES, (
+            assert family in families.CACHED_DEFINITIONS_FAMILIES, (
                 f"family {family} must have its definitions cached"
             )
 
@@ -335,13 +336,13 @@ class Query:
                 if (
                     def_family == family
                     or family == "A"
-                    or lib.compatible_macro(macros_this_ident, family)
+                    or families.compatible_macro(macros_this_ident, family)
                 ):
                     defs_buf.append((file_path, def_type, def_line))
                 def_idx, def_type, def_line, def_family = next(defs_this_ident)
 
             if ref_idx == file_idx:
-                if lib.compatible_family(family, ref_family) or family == "A":
+                if families.compatible_family(family, ref_family) or family == "A":
                     refs_buf.append((file_path, ref_lines))
 
             if doc_idx == file_idx:  # TODO should this be a `while`?

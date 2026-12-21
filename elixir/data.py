@@ -24,6 +24,7 @@ import re
 import bsddb3
 
 from . import lib
+from .families import CACHED_DEFINITIONS_FAMILIES
 
 deflist_regex = re.compile(rb"(\d*)(\w)(\d*)(\w),?")
 deflist_macro_regex = re.compile(r"\dM\d+(\w)")
@@ -219,7 +220,7 @@ class DB:
         self.defs_cache["K"] = BsdDB(dir + "/definitions-cache-K.db", ro, noop, shared=shared)
         self.defs_cache["D"] = BsdDB(dir + "/definitions-cache-D.db", ro, noop, shared=shared)
         self.defs_cache["M"] = BsdDB(dir + "/definitions-cache-M.db", ro, noop, shared=shared)
-        assert sorted(self.defs_cache.keys()) == sorted(lib.CACHED_DEFINITIONS_FAMILIES)
+        assert sorted(self.defs_cache.keys()) == sorted(CACHED_DEFINITIONS_FAMILIES)
         self.refs = BsdDB(dir + "/references.db", ro, RefList, shared=shared)
         self.docs = BsdDB(dir + "/doccomments.db", ro, RefList, shared=shared)
         self.dtscomp = dtscomp

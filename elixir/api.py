@@ -17,7 +17,7 @@
 
 import falcon
 
-from .lib import valid_family
+from .families import valid_family
 from .query import get_query
 from .web_utils import validate_version
 

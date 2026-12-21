@@ -17,7 +17,6 @@
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
-import logging
 import os
 from collections import OrderedDict, namedtuple
 from collections.abc import Callable
@@ -30,12 +29,13 @@ import jinja2
 
 from .api import ApiIdentGetterResource
 from .autocomplete import AutocompleteResource
+from .families import get_file_family, valid_family
 from .filters import get_filters
 from .filters.utils import FilterContext
-from .lib import get_file_family, valid_family
 from .projects import PROJECTS
 from .query import Query, SymbolInstance, get_query
 from .web_utils import (
+    CURRENT_DIR,
     Config,
     IdentConverter,
     ProjectConverter,
@@ -865,9 +865,7 @@ def generate_ident_page(
 
 
 def get_jinja_env():
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    templates_dir = os.path.join(script_dir, "../templates/")
-    loader = jinja2.FileSystemLoader(templates_dir)
+    loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
     return jinja2.Environment(loader=loader)
 
 
@@ -894,7 +892,6 @@ class RequestContextMiddleware:
                 ELIXIR_REPO_LINK,
             ),
             self.jinja_env,
-            logging.getLogger(__name__),
         )
 
 

@@ -19,7 +19,7 @@
 import re
 from urllib import parse
 
-from elixir.lib import decode
+from elixir.repo import decode
 
 
 class FindCompatibleDTS:

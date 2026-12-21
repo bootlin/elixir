@@ -58,21 +58,7 @@ def tokenize_file(repo_dir, tag, file, family):
 
 
 def unescape(bstr):
-    subs = (("\1", "\n"),)
-    for a, b in subs:
-        a = a.encode()
-        b = b.encode()
-        bstr = bstr.replace(a, b)
-    return bstr
-
-
-def decode(byte_object):
-    # decode('ascii') fails on special chars
-    # FIXME: major hack until we handle everything as bytestrings
-    try:
-        return byte_object.decode("utf-8")
-    except UnicodeDecodeError:
-        return byte_object.decode("iso-8859-1")
+    return bstr.replace(b"\1", b"\n")
 
 
 # List of tokens which we don't want to consider as identifiers
@@ -218,56 +204,3 @@ def get_repo_dir():
 
 def current_project():
     return os.path.basename(os.path.dirname(get_data_dir()))
-
-
-# List all families supported by Elixir
-families = ["A", "B", "C", "D", "K", "M"]
-
-# Those families have databases that cache the content of definitions.db.
-# This allows faster lookup.
-CACHED_DEFINITIONS_FAMILIES = ["C", "K", "D", "M"]
-
-
-def valid_family(family):
-    return family in families
-
-
-def get_file_family(filename):
-    name, ext = os.path.splitext(filename)
-    name, ext = name.lower(), ext.lower()
-
-    if ext in [".c", ".cc", ".cpp", ".c++", ".cxx", ".h", ".s"]:
-        return "C"  # C file family and ASM
-    elif ext in [".dts", ".dtsi"]:
-        return "D"  # Devicetree files
-    elif name[:7] == "kconfig" and ext != ".rst":
-        # Some files are named like Kconfig-nommu so we only check the first 7 letters
-        # We also exclude documentation files that can be named kconfig
-        return "K"  # Kconfig files
-    elif name[:8] == "makefile" and ext != ".rst" or ext == ".mk":
-        return "M"  # Makefiles
-    else:
-        return None
-
-
-# 1 char values are file families
-# 2 chars values with a M are macros families
-compatibility_list = {"C": ["C", "K"], "K": ["K"], "D": ["D", "CM"], "M": ["K"]}
-
-
-# Check if families are compatible
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatible_family(file_family, requested_family):
-    return any(item in file_family for item in compatibility_list[requested_family])
-
-
-# Check if a macro is compatible with the requested family
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatible_macro(macro_family, requested_family):
-    result = False
-    for item in macro_family:
-        item += "M"
-        result = result or item in compatibility_list[requested_family]
-    return result

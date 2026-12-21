@@ -23,6 +23,14 @@ import subprocess
 from threading import local
 
 
+def decode(byte_object):
+    # git gives bytes: some files, paths and tags are not in UTF-8
+    try:
+        return byte_object.decode("utf-8")
+    except UnicodeDecodeError:
+        return byte_object.decode("iso-8859-1")
+
+
 def git(repo_dir, *args):
     p = subprocess.run(("git",) + args, cwd=repo_dir, stdout=subprocess.PIPE, check=True)
     return p.stdout

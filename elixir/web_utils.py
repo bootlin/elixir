@@ -9,7 +9,8 @@ import jinja2
 
 from .lib import run_cmd
 
-ELIXIR_DIR = os.path.normpath(os.path.dirname(__file__) + "/../")
+CURRENT_DIR = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../")
+
 ELIXIR_REPO_LINK = "https://github.com/bootlin/elixir/"
 
 
@@ -23,9 +24,9 @@ def get_elixir_version_string():
         result, return_code = run_cmd(
             "git",
             "-C",
-            ELIXIR_DIR,
+            CURRENT_DIR,
             "-c",
-            f"safe.directory={ELIXIR_DIR}",
+            f"safe.directory={CURRENT_DIR}",
             "rev-parse",
             "--short",
             "HEAD",
@@ -54,12 +55,10 @@ class Config(NamedTuple):
     repo_url: str
 
 
-# Basic information about handled request - current Elixir configuration, configured Jinja environment
-# and logger
+# Basic information about handled request - current Elixir configuration and configured Jinja environment
 class RequestContext(NamedTuple):
     config: Config
     jinja_env: jinja2.Environment
-    logger: logging.Logger
 
 
 def validate_project(project: str) -> str | None:

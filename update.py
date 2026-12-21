@@ -27,7 +27,7 @@ import sys
 from sys import argv
 from threading import Condition, Event, Lock, Thread
 
-from elixir import data, lib, parse, projects, repo
+from elixir import data, families, lib, parse, projects, repo
 from elixir.data import PathList
 from elixir.lexers import TokenType
 from elixir.project_utils import get_lexer
@@ -214,7 +214,7 @@ def blob_chunks(idxes, name, counters):
             hash = db.hash.get(idx)
             filename = db.file.get(idx)
 
-        family = lib.get_file_family(filename)
+        family = families.get_file_family(filename)
         if family in [None, "M"]:
             continue
 
@@ -231,9 +231,9 @@ def update_defs_caches(idents):
     for key in idents:
         value = db.defs.get(key)
         for family in ["C", "K", "D", "M"]:
-            if lib.compatible_family(value.get_families(), family) or lib.compatible_macro(
-                value.get_macros(), family
-            ):
+            if families.compatible_family(
+                value.get_families(), family
+            ) or families.compatible_macro(value.get_macros(), family):
                 db.defs_cache[family].put(key, b"")
 
 
@@ -357,7 +357,7 @@ class UpdateRefs(Thread):
                 hash = db.hash.get(idx)
                 filename = file_paths[idx].decode()
 
-            family = lib.get_file_family(os.path.basename(filename))
+            family = families.get_file_family(os.path.basename(filename))
             if family is None:
                 continue
 
@@ -518,7 +518,7 @@ class UpdateComps(Thread):
                 hash = db.hash.get(idx)
                 filename = db.file.get(idx)
 
-            family = lib.get_file_family(filename)
+            family = families.get_file_family(filename)
             if family in [None, "K", "M"]:
                 continue
 
@@ -658,7 +658,7 @@ num_th_defs += quo
 num_th_refs += quo + rem
 
 versions, unknown_tags = projects.get_versions(
-    project, [lib.decode(tag) for tag in repo.git_lines(repo_dir, "tag")]
+    project, [repo.decode(tag) for tag in repo.git_lines(repo_dir, "tag")]
 )
 
 for tag in unknown_tags:

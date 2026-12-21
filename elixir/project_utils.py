@@ -2,7 +2,7 @@ import os
 import re
 from collections import OrderedDict
 
-from . import lib
+from .families import get_file_family
 from .lexers import default_lexers
 from .lexers.lexers import CLexer, DTSLexer, GasLexer, KconfigLexer, MakefileLexer
 
@@ -64,7 +64,7 @@ project_lexers = {
 # Returns the entry of the above tables for a path, or None if no lexer
 # matches or if the file has no family.
 def get_lexer_class(path: str, project_name: str):
-    if lib.get_file_family(os.path.basename(path)) is None:
+    if get_file_family(os.path.basename(path)) is None:
         return None
 
     lexers = project_lexers.get(project_name, default_lexers)

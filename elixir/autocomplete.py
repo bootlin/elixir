@@ -21,7 +21,8 @@ from urllib import parse
 import falcon
 from bsddb3.db import DB_SET_RANGE
 
-from .lib import auto_bytes, valid_family
+from .families import valid_family
+from .lib import auto_bytes
 from .query import get_query
 from .web_utils import validate_ident, validate_project
 
