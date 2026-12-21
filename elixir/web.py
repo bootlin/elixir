@@ -811,18 +811,11 @@ class RawPathComponent:
 
 # Adds request context to all requests
 class RequestContextMiddleware:
-    def __init__(self, jinja_env):
-        self.jinja_env = jinja_env
+    def __init__(self, context):
+        self.context = context
 
     def process_request(self, req, _resp):
-        req.context = RequestContext(
-            Config(
-                req.env.get("LXR_PROJ_DIR") or os.getenv("LXR_PROJ_DIR"),
-                ELIXIR_VERSION_STRING,
-                ELIXIR_REPO_LINK,
-            ),
-            self.jinja_env,
-        )
+        req.context = self.context
 
 
 # Serializes caught exceptions to JSON or HTML
@@ -842,11 +835,16 @@ def error_serializer(req, resp, exception):
 
 
 # Builds and returns the Falcon application
-def get_application():
+# root: directory of all projects, ex: "/srv/elixir-data/"
+def get_application(root):
+    context = RequestContext(
+        Config(root, ELIXIR_VERSION_STRING, ELIXIR_REPO_LINK),
+        get_jinja_env(),
+    )
     app = falcon.App(
         middleware=[
             RawPathComponent(),
-            RequestContextMiddleware(get_jinja_env()),
+            RequestContextMiddleware(context),
         ]
     )
 
@@ -873,6 +871,3 @@ def get_application():
     app.add_route("/{project}/{version}/{family}/{subcmd}/{path:path}", UnknownPathResource())
 
     return app
-
-
-application = get_application()

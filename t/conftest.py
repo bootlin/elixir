@@ -34,17 +34,16 @@ TREE = Path(__file__).resolve().parent / "tree"
 
 
 class TestEnv:
-    """<proj_dir>/testproj/{repo,data}"""
+    """<root>/testproj/{repo,data}"""
 
-    def __init__(self, proj_dir):
-        self.proj_dir = str(proj_dir)
-        self.repo_dir = str(proj_dir / PROJECT / "repo")
-        self.data_dir = str(proj_dir / PROJECT / "data")
+    def __init__(self, root):
+        self.root = str(root)
+        self.repo_dir = str(root / PROJECT / "repo")
+        self.data_dir = str(root / PROJECT / "data")
 
     def env(self):
         return {
             **os.environ,
-            "LXR_PROJ_DIR": self.proj_dir,
             "LXR_REPO_DIR": self.repo_dir,
             "LXR_DATA_DIR": self.data_dir,
         }
@@ -111,8 +110,6 @@ def testenv(tmp_path_factory):
     env = TestEnv(tmp_path_factory.mktemp("elixir"))
     build_repo(env)
     build_db(env)
-
-    os.environ["LXR_PROJ_DIR"] = env.proj_dir
     return env
 
 
@@ -131,4 +128,4 @@ def client(testenv):
 
     from elixir.web import get_application
 
-    return testing.TestClient(get_application())
+    return testing.TestClient(get_application(testenv.root))

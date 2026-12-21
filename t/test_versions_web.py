@@ -40,7 +40,7 @@ def git(repo_dir, *args, **kwargs):
 class Site:
     def __init__(self, root):
         self.root = root
-        self.client = testing.TestClient(get_application())
+        self.client = testing.TestClient(get_application(str(root)))
 
     def add_project(self, name, tags, indexed=None):
         """indexed: the keys in the database, by default the tags"""
@@ -87,8 +87,7 @@ class Site:
 
 
 @pytest.fixture
-def site(tmp_path, monkeypatch):
-    monkeypatch.setenv("LXR_PROJ_DIR", str(tmp_path))
+def site(tmp_path):
     return Site(tmp_path)
 
 

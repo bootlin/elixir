@@ -30,6 +30,7 @@ EXPOSE 80
 ARG ELIXIR_VERSION
 
 ENV ELIXIR_VERSION=$ELIXIR_VERSION \
+    LXR_PROJ_DIR=/srv/elixir-data \
     ELIXIR_ROOT=/srv/elixir-data \
     PATH="/usr/local/elixir/utils:$PATH" \
     PYTHONUNBUFFERED=1

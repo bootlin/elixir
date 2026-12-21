@@ -10,7 +10,6 @@ ignore = [
 
 [lint.per-file-ignores]
 "t/*" = ["E402"]
-"wsgi.py" = ["F401"]
 # Whitespace that the lexers have to handle
 "elixir/lexers/tests/test_c.py" = ["W291"]
 "elixir/lexers/tests/test_kconfig.py" = ["W293"]
