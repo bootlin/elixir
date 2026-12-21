@@ -16,7 +16,7 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-"""Read access to the Git repositories"""
+"""Access to the Git repositories"""
 
 import os
 import subprocess
@@ -31,9 +31,21 @@ def decode(byte_object):
         return byte_object.decode("iso-8859-1")
 
 
+def _command(repo_dir, *args):
+    # safe.directory is for repositories that are owned by another user
+    return ["git", "-C", repo_dir, "-c", f"safe.directory={repo_dir}", *args]
+
+
 def git(repo_dir, *args):
-    p = subprocess.run(("git",) + args, cwd=repo_dir, stdout=subprocess.PIPE, check=True)
-    return p.stdout
+    """The output of a command that has to succeed"""
+    return subprocess.run(_command(repo_dir, *args), stdout=subprocess.PIPE, check=True).stdout
+
+
+def try_git(repo_dir, *args):
+    """The output of a command that can fail, it is then empty"""
+    return subprocess.run(
+        _command(repo_dir, *args), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ).stdout
 
 
 def git_lines(repo_dir, *args):
@@ -66,10 +78,9 @@ def _batch_proc(repo_dir):
         p.stdin.close()  # makes it exit
         p.wait()
     p = subprocess.Popen(
-        ["git", "cat-file", "--batch"],
+        _command(repo_dir, "cat-file", "--batch"),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        cwd=repo_dir,
     )
     _batch_tls.proc = p
     _batch_tls.repo_dir = repo_dir
@@ -98,13 +109,7 @@ def get_blob_lines(repo_dir, hash):
 
 def _git_at(repo_dir, tag, path, *args):
     """Empty if the path, which starts with a slash, does not exist"""
-    p = subprocess.run(
-        ("git",) + args + (os.fsencode(tag) + b":" + os.fsencode(path[1:]),),
-        cwd=repo_dir,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    )
-    return p.stdout
+    return try_git(repo_dir, *args, os.fsencode(tag) + b":" + os.fsencode(path[1:]))
 
 
 def get_file(repo_dir, tag, path):
@@ -112,8 +117,8 @@ def get_file(repo_dir, tag, path):
 
 
 def get_type(repo_dir, tag, path):
-    """blob or tree, followed by a newline"""
-    return _git_at(repo_dir, tag, path, "cat-file", "-t")
+    """blob, tree, or empty if there is no such path"""
+    return _git_at(repo_dir, tag, path, "cat-file", "-t").decode().strip()
 
 
 def get_dir(repo_dir, tag, path):

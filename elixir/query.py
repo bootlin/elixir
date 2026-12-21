@@ -207,7 +207,7 @@ class Query:
     # > ./query.py type v3.1-rc10 /arch
     # tree
     def get_file_type(self, version, path):
-        return decode(repo.get_type(self.repo_dir, self._tag(version), path)).strip()
+        return repo.get_type(self.repo_dir, self._tag(version), path)
 
     # Returns identifier search results
     def search_ident(self, version, ident, family):

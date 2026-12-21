@@ -1,4 +1,3 @@
-import logging
 import os
 import re
 from typing import NamedTuple
@@ -7,7 +6,7 @@ from urllib import parse
 import falcon
 import jinja2
 
-from .lib import run_cmd
+from . import repo
 
 CURRENT_DIR = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../")
 
@@ -19,26 +18,7 @@ def get_elixir_version_string():
     if version is not None and len(version) != 0:
         return version
 
-    try:
-        # try to get Elixir version from git
-        result, return_code = run_cmd(
-            "git",
-            "-C",
-            CURRENT_DIR,
-            "-c",
-            f"safe.directory={CURRENT_DIR}",
-            "rev-parse",
-            "--short",
-            "HEAD",
-        )
-
-        if return_code == 0:
-            return result.decode("utf-8")
-
-    except Exception:
-        logging.exception("failed to get elixir commit hash")
-
-    return ""
+    return repo.try_git(CURRENT_DIR, "rev-parse", "--short", "HEAD").decode().strip()
 
 
 def get_elixir_repo_url(version):

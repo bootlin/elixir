@@ -102,11 +102,11 @@ def test_get_file(repo_dir):
 
 
 def test_get_type(repo_dir):
-    assert repo.get_type(repo_dir, "v1.0", "") == b"tree\n"
-    assert repo.get_type(repo_dir, "v1.0", "/") == b"tree\n"
-    assert repo.get_type(repo_dir, "v1.0", "/z") == b"tree\n"
-    assert repo.get_type(repo_dir, "v1.0", "/z/Makefile") == b"blob\n"
-    assert repo.get_type(repo_dir, "v1.0", "/none") == b""
+    assert repo.get_type(repo_dir, "v1.0", "") == "tree"
+    assert repo.get_type(repo_dir, "v1.0", "/") == "tree"
+    assert repo.get_type(repo_dir, "v1.0", "/z") == "tree"
+    assert repo.get_type(repo_dir, "v1.0", "/z/Makefile") == "blob"
+    assert repo.get_type(repo_dir, "v1.0", "/none") == ""
 
 
 def test_get_dir(repo_dir):
