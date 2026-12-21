@@ -27,6 +27,7 @@ import re
 import subprocess
 import tempfile
 
+from .families import ident_name, is_config
 from .repo import decode
 
 
@@ -92,15 +93,15 @@ def _scan(blob, pattern, prefix=b""):
 
 
 def _family_defs(blob, family, tags):
-    if family == "K":
-        return [(b"CONFIG_" + name, kind, line) for name, kind, line in tags]
     if family == "C":
-        return [
-            *(tag for tag in tags if tag[0] != b"operator" and not tag[0].startswith(b"CONFIG_")),
+        tags = [
+            *(tag for tag in tags if tag[0] != b"operator"),
             *_scan(blob, _ENTRY),
             *_scan(blob, _SYSCALL_DEFINE, b"sys_"),
         ]
-    return tags
+    defs = [(ident_name(decode(name), family), kind, line) for name, kind, line in tags]
+    # Options are only defined in Kconfig files
+    return [d for d in defs if family == "K" or not is_config(d[0])]
 
 
 def parse_defs(files):
@@ -114,8 +115,7 @@ def parse_defs(files):
             if f == family
         }
         for i, tags in _ctags(flags, chunk).items():
-            defs = _family_defs(files[i][0], family, tags)
-            out[i] = [(decode(name), kind, line) for name, kind, line in defs]
+            out[i] = _family_defs(files[i][0], family, tags)
     return out
 
 

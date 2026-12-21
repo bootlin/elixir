@@ -16,7 +16,7 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-"""The families of files"""
+"""The families of files, and how identifiers are named in them"""
 
 import os
 
@@ -26,6 +26,15 @@ families = ["A", "B", "C", "D", "K", "M"]
 # Those families have databases that cache the content of definitions.db.
 # This allows faster lookup.
 CACHED_DEFINITIONS_FAMILIES = ["C", "K", "D", "M"]
+
+
+# Kconfig files have FOO, and other files CONFIG_FOO: both are named CONFIG_FOO
+def ident_name(word, family):
+    return "CONFIG_" + word if family == "K" else word
+
+
+def is_config(name):
+    return name.startswith("CONFIG_")
 
 
 def valid_family(family):

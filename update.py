@@ -362,11 +362,6 @@ class UpdateRefs(Thread):
             except UnicodeDecodeError:
                 code = blob.decode("raw_unicode_escape")
 
-            prefix = b""
-            # Kconfig values are saved as CONFIG_<value>
-            if family == "K":
-                prefix = b"CONFIG_"
-
             idents = {}
             with defs_lock:
                 for token_type, token, _, line in get_lexer(filename, project).lex(code):
@@ -374,10 +369,11 @@ class UpdateRefs(Thread):
                         print("error token: ", token, token_type, filename, line, file=sys.stderr)
                         continue
 
-                    token = prefix + token.encode()
-
                     if token_type != TokenType.IDENTIFIER:
                         continue
+
+                    name = families.ident_name(token, family)
+                    token = name.encode()
 
                     if (
                         db.defs.exists(token)
@@ -385,9 +381,9 @@ class UpdateRefs(Thread):
                             (idx * idx_key_mod + line) in defs_idxes
                             and defs_idxes[idx * idx_key_mod + line] == token
                         )
-                        and (family != "M" or token.startswith(b"CONFIG_"))
+                        and (family != "M" or families.is_config(name))
                     ):
-                        # We only index CONFIG_??? in makefiles
+                        # Only options are indexed in Makefiles
                         if token in idents:
                             idents[token] += "," + str(line)
                         else:
