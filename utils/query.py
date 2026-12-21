@@ -48,7 +48,7 @@ def cmd_ident(q, version, ident, family, **kwargs):
 
 def cmd_file(q, version, path, **kwargs):
     version = get_version_name(q, version)
-    code = q.get_tokenized_file(version, path)
+    code, _ = q.get_file_with_idents(version, path)
     print(code)
 
 

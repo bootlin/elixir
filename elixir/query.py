@@ -16,9 +16,10 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
+import codecs
 import os
 import threading
-from io import StringIO
+from typing import NamedTuple
 from urllib import parse
 
 from . import data, projects, repo
@@ -26,6 +27,14 @@ from .families import compatible_family, compatible_macro, get_file_family, iden
 from .lexers import get_lexer
 from .lexers.utils import TokenType
 from .repo import decode
+
+
+# An indexed identifier in the text of a file: text[start:end]
+# In Kconfig files, the text does not have all of the name: see families.ident_name()
+class IdentToken(NamedTuple):
+    start: int
+    end: int
+    name: str
 
 
 class SymbolInstance:
@@ -144,15 +153,12 @@ class Query:
     def close(self):
         self.db.close()
 
-    # Check if a dts compatible string exists
-    def dts_comp_exists(self, ident):
-        if self.dts_comp_support:
-            return self.db.comps.exists(ident)
-        else:
-            return False
+    # Which of these names are compatible strings
+    def dts_comp_exists_many(self, idents):
+        return {ident for ident in idents if self.db.comps.exists(parse.quote(ident))}
 
-    # Returns True if file exists
-    def file_exists(self, version, path):
+    # Which of these paths are files or directories
+    def files_exist(self, version, paths):
         if version not in self.file_cache:
             version_cache = set()
             last_dir = None
@@ -165,28 +171,34 @@ class Query:
 
             self.file_cache[version] = version_cache
 
-        return path.strip("/") in self.file_cache[version]
+        return {path for path in paths if path.strip("/") in self.file_cache[version]}
 
-    # Returns the contents of the specified file
-    # Identifiers that have a page are marked for further processing. They are
-    # found like when indexing references.
+    # Which of these words are links in the files of a family
+    def _linked_words(self, family, words):
+        defs_cache = self.db.defs_cache[family]
+        return {word for word in words if defs_cache.exists(word.encode())}
+
+    # Returns the text of a file, and the identifiers in it that have a page.
+    # They are found like when indexing references.
+    # The text is normalized like Pygments does, for positions to stay valid
     # Example: v3.1-rc10 /Makefile
-    def get_tokenized_file(self, version, path):
-        text = decode(repo.get_file(self.repo_dir, self._tag(version), path))
+    def get_file_with_idents(self, version, path):
+        content = repo.get_file(self.repo_dir, self._tag(version), path)
+        content = content.removeprefix(codecs.BOM_UTF8)
+        content = content.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        text = decode(content)
+
         family = get_file_family(path)
         if family is None:
-            return text
+            return text, []
 
-        defs_cache = self.db.defs_cache[family]
-        buffer = StringIO()
-        for token in get_lexer(path, self.project).lex(text):
-            code = token.token
-            if token.token_type == TokenType.IDENTIFIER:
-                name = ident_name(code, family)
-                if defs_cache.exists(name.encode()):
-                    code = f"\033[31m{name}\033[0m"
-            buffer.write(code)
-        return buffer.getvalue()
+        idents = [
+            IdentToken(*token.span, ident_name(token.token, family))
+            for token in get_lexer(path, self.project).lex(text)
+            if token.token_type == TokenType.IDENTIFIER
+        ]
+        linked = self._linked_words(family, {ident.name for ident in idents})
+        return text, [ident for ident in idents if ident.name in linked]
 
     # Returns the contents (trees or blobs) of the specified directory
     # as (type, name, size, permissions) lists

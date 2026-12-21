@@ -338,16 +338,18 @@ def test_compatible_board_strings_across_dts(query):
 
 
 def test_file_nonexistent(query):
-    assert query.get_tokenized_file("v5.4", "/SOME_NONEXISTENT_FILENAME_XYZZY_PLUGH") == ""
+    assert query.get_file_with_idents("v5.4", "/SOME_NONEXISTENT_FILENAME_XYZZY_PLUGH") == ("", [])
 
 
 def test_file_c(query):
-    code = query.get_tokenized_file("v5.4", "/drivers/i2c/i2c-dev.c")
+    code, idents = query.get_file_with_idents("v5.4", "/drivers/i2c/i2c-dev.c")
     assert "i2c-dev.c" in code
     assert "Vogl" in code
+    assert "i2c_dev" in {i.name for i in idents}
+    assert all(code[i.start : i.end] == i.name for i in idents)
 
 
 def test_file_h(query):
-    code = query.get_tokenized_file("v5.4", "/drivers/i2c/i2c-core.h")
+    code, _ = query.get_file_with_idents("v5.4", "/drivers/i2c/i2c-core.h")
     assert "i2c-core.h" in code
     assert "We" in code

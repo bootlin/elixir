@@ -26,6 +26,8 @@ import re
 import sys
 from dataclasses import dataclass, field
 
+from . import filters
+
 
 @dataclass(frozen=True)
 class Version:
@@ -55,6 +57,8 @@ class Project:
     remotes: tuple = ()
     # Devicetree compatible strings
     dts_comp: bool = False
+    # Links that only make sense in some projects, see filters.py
+    filters: tuple = ()
     # The comment character of assembly files depends on the architecture:
     # directory of arch/ -> syntax in GasLexer.gasm_comment_chars_map
     gas_archs: dict = field(default_factory=dict)
@@ -72,6 +76,7 @@ PROJECTS = {
         ),
         rc=None,
         skip=r"20210526_Archive",
+        filters=(filters.make_subdirs,),
     ),
     "arm-trusted-firmware": Project(
         remotes=("https://github.com/ARM-software/arm-trusted-firmware",),
@@ -83,6 +88,7 @@ PROJECTS = {
         rc=r".*[-_]rc\d+",
         skip=r"sandbox/.*|arm_cca_.*|lts-test|for-v0\.4/.*",
         dts_comp=True,
+        filters=(filters.system_includes("include"),),
     ),
     "barebox": Project(
         remotes=("https://git.pengutronix.de/git/barebox",),
@@ -90,6 +96,12 @@ PROJECTS = {
         rc=None,
         skip=r"v2\.0\.0-rc.*|v2011\.04\.0-phytec-.*|freescale-.*",
         dts_comp=True,
+        filters=(
+            filters.dts_includes,
+            *filters.KCONFIG,
+            filters.system_includes("include"),
+            *filters.MAKEFILE,
+        ),
     ),
     "bluez": Project(
         remotes=("https://git.kernel.org/pub/scm/bluetooth/bluez.git",),
@@ -110,6 +122,7 @@ PROJECTS = {
         remotes=("https://review.coreboot.org/coreboot.git",),
         names=((r"\d+\.\d+(\.\d+)?", TAG),),
         rc=None,
+        filters=(filters.dts_includes, *filters.KCONFIG, *filters.MAKEFILE),
     ),
     "dpdk": Project(
         remotes=(
@@ -162,6 +175,7 @@ PROJECTS = {
         ),
         rc=r".*-rc\d+",
         skip=r"ss-?\d+|v2_6_.*",
+        filters=filters.MAKEFILE,
     ),
     "linux": Project(
         remotes=(
@@ -179,6 +193,13 @@ PROJECTS = {
         # Duplicate of v2.6.11
         r"|v2\.6\.11-tree",
         dts_comp=True,
+        filters=(
+            filters.dts_includes,
+            *filters.KCONFIG,
+            *filters.MAKEFILE,
+            # include/uapi contains includes to user headers under #ifndef __KERNEL__
+            filters.system_includes("include", skip="/include/uapi/"),
+        ),
         gas_archs={
             "alpha": "alpha",
             "arc": "arc",
@@ -233,6 +254,7 @@ PROJECTS = {
         remotes=("https://github.com/riscv-software-src/opensbi",),
         names=((r"v\d+\.\d+(\.\d+)?", TAG),),
         rc=None,
+        filters=filters.KCONFIG,
     ),
     "qemu": Project(
         remotes=("https://gitlab.com/qemu-project/qemu.git",),
@@ -240,6 +262,7 @@ PROJECTS = {
         rc=r".*-rc\d+",
         # release_0_5_1 to release_0_10_2 are duplicates
         skip=r"release_.*|initial",
+        filters=filters.KCONFIG,
     ),
     "toybox": Project(
         remotes=("https://github.com/landley/toybox.git",),
@@ -255,6 +278,12 @@ PROJECTS = {
         rc=r".*-rc\d+",
         skip=r"(LABEL_|DENX-).*|.*-dont-use",
         dts_comp=True,
+        filters=(
+            filters.dts_includes,
+            *filters.KCONFIG,
+            filters.system_includes("include"),
+            *filters.MAKEFILE,
+        ),
         gas_archs={
             "arc": "arc",
             "arm": "arm32",
@@ -272,11 +301,16 @@ PROJECTS = {
         remotes=("https://git.uclibc-ng.org/git/uclibc-ng.git",),
         names=((r"v\d+\.\d+\.\d+", TAG),),
         rc=None,
+        filters=(filters.config_in_sources,),
     ),
     "vpp": Project(
         remotes=("https://gerrit.fd.io/r/vpp",),
         names=((r"v\d+\.\d+(\.\d+)?(-rc\d+)?", TAG),),
         rc=r".*-rc\d+",
+        filters=(
+            filters.system_includes("src", "src/plugins", "src/vpp-api", "src/vpp-api/vapi"),
+            filters.make_files,
+        ),
     ),
     "xen": Project(
         remotes=("https://xenbits.xen.org/git-http/xen.git",),
@@ -293,6 +327,7 @@ PROJECTS = {
         # zephyr-v1.0.0 duplicates v1.0.0
         skip=r"zephyr-v.*",
         dts_comp=True,
+        filters=(filters.dts_includes, *filters.KCONFIG, filters.system_includes("include")),
     ),
     # The project of the test suite
     "testproj": Project(

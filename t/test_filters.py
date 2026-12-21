@@ -5,18 +5,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import re
-from types import SimpleNamespace
 
 import pytest
-
-pytest.importorskip("bsddb3")
 
 from elixir import repo
 from elixir.query import Query
 from elixir.web import generate_source
 
 IDENTS = {"foo", "size_t", "CONFIG_FOO", "my_label"}
-COMPATIBLES = {"ti%2Cam33", "syscon"}
+COMPATIBLES = {"ti,am33", "syscon"}
 FILES = {
     "/include/linux/foo.h",
     "/drivers/sub/Makefile",
@@ -26,16 +23,9 @@ FILES = {
 }
 
 
-class FakeDefsCache:
-    def exists(self, ident):
-        return ident.decode() in IDENTS
-
-
 class FakeQuery(Query):
-    dts_comp_support = True
     repo_dir = None
     project = "linux"
-    db = SimpleNamespace(defs_cache=dict.fromkeys("CDKM", FakeDefsCache()))
 
     def __init__(self):
         pass
@@ -43,11 +33,14 @@ class FakeQuery(Query):
     def _tag(self, version):
         return version
 
-    def dts_comp_exists(self, ident):
-        return ident in COMPATIBLES
+    def _linked_words(self, family, words):
+        return words & IDENTS
 
-    def file_exists(self, version, path):
-        return path in FILES
+    def dts_comp_exists_many(self, idents):
+        return set(idents) & COMPATIBLES
+
+    def files_exist(self, version, paths):
+        return {path for path in paths if "/" + path.strip("/") in FILES}
 
 
 @pytest.fixture
@@ -98,12 +91,12 @@ FOO = ("foo", "C/ident/foo")
         ("/a.c", '{ .compatible = "ti,am33" },\n', [("ti,am33", "B/ident/ti%2Cam33")]),
         (
             "/d/a.dts",
-            '/include/ "b.dtsi"\n&my_label {\n\tcompatible = "ti,am33", "syscon";\n};\n',
+            '/include/ "b.dtsi"\n&my_label {\n\tcompatible = "ti,am33", "ti,am33x";\n};\n',
             [
                 ("b.dtsi", "source/d/b.dtsi"),
                 ("my_label", "D/ident/my_label"),
                 ("ti,am33", "B/ident/ti%2Cam33"),
-                ("syscon", "B/ident/syscon"),
+                ("ti,am33x", "B/ident/ti%2Cam33x"),
             ],
         ),
         (
@@ -147,17 +140,6 @@ def test_links(links, path, code, expected):
     assert links(path, code) == expected
 
 
-def test_config_in(links):
-    expected = [("extra/Config.in", "source/extra/Config.in")]
-    assert links("/Config.in", 'source "extra/Config.in"\n', project="uclibc-ng") == expected
-
-
-def test_include_prefixes(links):
-    expected = [("acl/acl.h", "source/src/plugins/acl/acl.h")]
-    code = "#include <acl/acl.h>\n#include <stdio.h>\n"
-    assert links("/src/vnet/a.c", code, project="vpp") == expected
-
-
 def test_words_that_are_not_indexed(links):
     code = "config BAR\n\tbool\n\thelp\n\t  Not FOO\n\nconfig FOO\n"
     assert links("/Kconfig", code) == [("FOO", "K/ident/CONFIG_FOO")]
@@ -168,3 +150,28 @@ def test_unclosed_string_with_many_escapes(links):
     data = 'A = \\"x\\"\n' + "\tfile.c \\\n" * 200
     for path in ("/Makefile", "/a.dts"):
         assert links(path, data) == []
+
+
+def test_overlap(links):
+    code = "subdir-y += sub/\n"
+    assert links("/drivers/Makefile", code) == [("sub/", "source/drivers/sub/Makefile")]
+
+
+def test_escape(render):
+    html = render("/a.c", '#include "<b>&\'.h"\n')
+    assert 'source//&lt;b&gt;&amp;&#x27;.h">&lt;b&gt;&amp;&#39;.h</a>' in html
+
+
+def test_highlighting_of_links(render):
+    assert '<span class="kt"><a class="ident"' in render("/a.c", " size_t x;\n")
+
+
+def test_config_in(links):
+    expected = [("extra/Config.in", "source/extra/Config.in")]
+    assert links("/Config.in", 'source "extra/Config.in"\n', project="uclibc-ng") == expected
+
+
+def test_include_prefixes(links):
+    expected = [("acl/acl.h", "source/src/plugins/acl/acl.h")]
+    code = "#include <acl/acl.h>\n#include <stdio.h>\n"
+    assert links("/src/vnet/a.c", code, project="vpp") == expected

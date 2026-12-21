@@ -30,8 +30,7 @@ import jinja2
 from .api import ApiIdentGetterResource
 from .autocomplete import AutocompleteResource
 from .families import get_file_family, valid_family
-from .filters import get_filters
-from .filters.utils import FilterContext
+from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
 from .query import Query, SymbolInstance, get_query
 from .repo import decode
@@ -511,12 +510,13 @@ def generate_raw_source(resp, query, project, version, path):
 
 
 # Guesses file format based on filename, returns code formatted as HTML
-def format_code(filename: str, code: str) -> str:
+def format_code(filename: str, code: str, links: list[Link]) -> str:
     import pygments
-    import pygments.formatters
     import pygments.lexers
     from pygments.lexers.asm import GasLexer
     from pygments.lexers.r import SLexer
+
+    from .formatter import LinkFormatter
 
     try:
         lexer = pygments.lexers.guess_lexer_for_filename(filename, code)
@@ -526,7 +526,8 @@ def format_code(filename: str, code: str) -> str:
         lexer = pygments.lexers.get_lexer_by_name("text")
 
     lexer.stripnl = False
-    formatter = pygments.formatters.HtmlFormatter(
+    formatter = LinkFormatter(
+        links,
         # Adds line numbers column to output
         linenos=True,
         # Wraps line numbers in link (a) tags
@@ -537,24 +538,20 @@ def format_code(filename: str, code: str) -> str:
     return pygments.highlight(code, lexer, formatter)
 
 
-# Generate formatted HTML of a file, apply filters (for ex. to add identifier links)
+# Generate formatted HTML of a file, with links (for ex. to identifiers)
 # q: Query object
 # project: name of the requested project
 # version: requested version of the project
 # path: path to the file in the repository
 def generate_source(q: Query, project: str, version: str, path: str) -> str:
-    code = q.get_tokenized_file(version, path)
+    code, idents = q.get_file_with_idents(version, path)
 
     _, fname = os.path.split(path)
-    _, extension = os.path.splitext(fname)
-    extension = extension[1:].lower()
-    family = get_file_family(fname)
+    family = get_file_family(path)
 
     source_base_url = get_source_base_url(project, version)
 
-    def get_ident_url(ident, ident_family=None):
-        if ident_family is None:
-            ident_family = family
+    def get_ident_url(ident, ident_family):
         return stringify_ident_path(project, version, ident_family, ident)
 
     filter_ctx = FilterContext(
@@ -562,28 +559,16 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
         version,
         family,
         path,
+        idents,
         get_ident_url,
         lambda path: f"{source_base_url}{'/' if not path.startswith('/') else ''}{path}",
         lambda rel_path: f"{source_base_url}{os.path.dirname(path)}/{rel_path}",
     )
 
-    filters = get_filters(filter_ctx, project)
-
-    # Apply filters
-    for f in filters:
-        code = f.transform_raw_code(filter_ctx, code)
-
-    html_code_block = format_code(fname, code)
+    html_code_block = format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
 
     # Replace line numbers by links to the corresponding line in the current file
-    html_code_block = sub(
-        r'href="#codeline-(\d+)', 'name="L\\1" id="L\\1" href="#L\\1', html_code_block
-    )
-
-    for f in filters:
-        html_code_block = f.untransform_formatted_code(filter_ctx, html_code_block)
-
-    return html_code_block
+    return sub(r'href="#codeline-(\d+)', 'name="L\\1" id="L\\1" href="#L\\1', html_code_block)
 
 
 # Represents a file entry in git tree
