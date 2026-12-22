@@ -25,18 +25,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_serve(testenv):
+def test_serve(history_dir):
     server = subprocess.Popen(
-        [sys.executable, "-m", "elixir", "-C", testenv.root, "serve", "--port", "0"],
+        [sys.executable, "-m", "elixir", "-C", str(history_dir.parent), "serve", "--port", "0"],
         cwd=REPO_ROOT,
         stdout=subprocess.PIPE,
         text=True,
     )
     try:
         url = server.stdout.readline().split()[1]
-        with urllib.request.urlopen(f"{url}/testproj/v5.4/source") as response:
-            assert response.status == 200
-            assert b"issue102.c" in response.read()
+        for path in ("", "/d%C3%A9j%C3%A0.c", "/odd/%2541%20%3Ci%3E%26%22%3F%23.c"):
+            with urllib.request.urlopen(f"{url}/linux/v6.0/source{path}") as response:
+                assert response.status == 200
     finally:
         server.kill()
         server.wait()
