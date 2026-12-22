@@ -57,16 +57,11 @@ def project_add_remote(project_dir, url):
 
 
 def project_fetch(project_dir):
-    """Fetch all remotes, then gc: an aggressive one with ELIXIR_GC set, or if
-    the previous one failed"""
+    """Fetch all remotes. Git then runs a gc if it is needed: wait for it"""
     repo_dir = os.path.join(project_dir, "repo")
     project = PROJECTS.get(os.path.basename(project_dir))
     force = ["--force"] if project and project.accept_moving_git_tags else []
-    repo.git(repo_dir, "fetch", "--all", "--tags", "-j4", *force)
-    if os.path.exists(os.path.join(repo_dir, "gc.log")) or os.environ.get("ELIXIR_GC"):
-        repo.git(repo_dir, "gc", "--aggressive")
-    else:
-        repo.git(repo_dir, "gc", "--auto")
+    repo.git(repo_dir, "-c", "gc.autoDetach=false", "fetch", "--all", "--tags", "-j4", *force)
 
 
 def project_index(project_dir):
