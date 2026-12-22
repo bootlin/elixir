@@ -711,7 +711,7 @@ def generate_ident_page(
 
 def get_jinja_env():
     loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
-    return jinja2.Environment(loader=loader)
+    return jinja2.Environment(loader=loader, autoescape=True)
 
 
 # see https://falcon.readthedocs.io/en/v3.1.2/user/recipes/raw-url-path.html

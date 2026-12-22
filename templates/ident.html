@@ -1,16 +1,16 @@
 {% extends "layout.html" %}
 
 {% block title %}
-    {{ searched_ident|e }} identifier - {{ current_project|capitalize }} source code {{ current_tag }} - Bootlin Elixir Cross Referencer
+    {{ searched_ident }} identifier - {{ current_project|capitalize }} source code {{ current_tag }} - Bootlin Elixir Cross Referencer
 {% endblock %}
 
 {% block description -%}
-    Elixir Cross Referencer - {{ searched_ident|e }} identifier references search for {{ current_project|capitalize }} {{ current_tag }}.
+    Elixir Cross Referencer - {{ searched_ident }} identifier references search for {{ current_project|capitalize }} {{ current_tag }}.
     {%- for title, type, symbols in symbol_sections if symbols -%}
         {%- if (symbols|length) == 1 %}
-            {{ title }} {{- ' as a '+type if type else '' }} in {{ symbols[0].path|e }}.
+            {{ title }} {{- ' as a '+type if type else '' }} in {{ symbols[0].path }}.
         {%- else %}
-            {{ title }} in {{ symbols|length }} files {{- ' as a '+type if type else '' -}}: {{ symbols[0].path|e }}...
+            {{ title }} in {{ symbols|length }} files {{- ' as a '+type if type else '' -}}: {{ symbols[0].path }}...
         {%- endif %}
     {%- endfor -%}
 {%- endblock -%}
