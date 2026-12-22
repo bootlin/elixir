@@ -127,3 +127,16 @@ def client(testenv):
     from elixir.web import get_application
 
     return testing.TestClient(get_application(testenv.root))
+
+
+@pytest.fixture(scope="session")
+def history_dir(tmp_path_factory):
+    """The project of history.py, indexed in one run"""
+    import history
+
+    from elixir import update
+
+    project_dir = tmp_path_factory.mktemp("history") / history.PROJECT
+    list(history.build(project_dir))
+    update.run(project_dir)
+    return project_dir
