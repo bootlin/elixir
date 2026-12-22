@@ -48,10 +48,12 @@ update_index_nolock()
         # Not using `docker run --rm` to avoid losing logs.
         docker rm lxr-indexing || true
 
+        # The web server has priority: the default is 1024 shares
         docker run -i --name lxr-indexing		\
+        	--cpu-shares=256			\
         	-v "$cold_data":/srv/elixir-data	\
-        	--entrypoint elixir elixir		\
-        	-C /srv/elixir-data index --all
+        	--entrypoint nice elixir		\
+        	elixir -C /srv/elixir-data index --all
 
         # Only update the symlink when something new got indexed. We want to
         # avoid restarting the HTTP server container if nothing changed.
