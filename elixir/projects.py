@@ -239,7 +239,8 @@ PROJECTS = {
         r"|mesa-[67]\.[\d.]+(-rc\d+)?-[\d.]+|mesa-18\.0-0-rc1",
     ),
     "musl": Project(
-        remotes=("https://git.musl-libc.org/git/musl",),
+        # Mirror: git.musl-libc.org is often overloaded and times out
+        remotes=("https://repo.or.cz/musl.git",),
         names=((r"v\d+\.\d+\.\d+", TAG),),
         rc=None,
     ),
