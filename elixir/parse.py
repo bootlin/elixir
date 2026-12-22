@@ -204,7 +204,12 @@ def parse_compatibles(blob, family):
     """The (name, line) of the compatible strings of a C file, a devicetree or,
     if family is B, a bindings document"""
     out = []
+    # Few files and lines have any: skip the others before the slow part
+    if family != "B" and b"compatible" not in blob:
+        return out
     for number, line in enumerate(_lines(blob), 1):
+        if family != "B" and b"compatible" not in line:
+            continue
         line = decode(line)
         if family == "C":
             names = _COMPATIBLE_C.findall(line)
