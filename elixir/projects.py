@@ -229,7 +229,8 @@ PROJECTS = {
         skip=r"llvmorg-\d+-init",
     ),
     "mesa": Project(
-        remotes=("https://gitlab.freedesktop.org/mesa/mesa.git",),
+        # Mirror: gitlab.freedesktop.org can be overloaded and time out
+        remotes=("https://repo.or.cz/mesa.git",),
         names=((r"mesa-(\d+\.\d+(\.\d+)?(-rc\d+|-devel)?)", r"\1"),),
         rc=r".*(-rc\d+|-devel)",
         # Many personal tags, so skip all that do not start with a version.
