@@ -70,8 +70,7 @@ def project_fetch(project_dir):
 
 
 def project_index(project_dir):
-    """Fetch and index a project, twice if it is new: the first time takes so
-    long that there may be new tags"""
+    """Fetch and index a project"""
     name = os.path.basename(project_dir)
     # Stays there after a failure, even if the process is killed: utils/lxr then
     # goes back to the previous data
@@ -83,14 +82,11 @@ def project_index(project_dir):
     for url in DEFAULT_REMOTES.get(name, ()):
         project_add_remote(project_dir, url)
 
-    data_dir = os.path.join(project_dir, "data")
-    from_scratch = not any(files for _, _, files in os.walk(data_dir))
-    for _ in range(2 if from_scratch else 1):
-        update.log("%s: fetching" % name)
-        start = time.monotonic()
-        project_fetch(project_dir)
-        update.log("%s: fetched in %s" % (name, update.fmt_secs(time.monotonic() - start)))
-        update.run(project_dir)
+    update.log("%s: fetching" % name)
+    start = time.monotonic()
+    project_fetch(project_dir)
+    update.log("%s: fetched in %s" % (name, update.fmt_secs(time.monotonic() - start)))
+    update.run(project_dir)
     os.remove(marker)
 
 

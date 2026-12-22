@@ -122,16 +122,11 @@ def test_index_pipeline(tmp_path, monkeypatch, capsys):
     cli.main(["index", "testproj"])  # no SystemExit on success
 
     out = capsys.readouterr().out
-    assert out.count("testproj: fetching") == 2
-    assert (
-        len(
-            re.findall(
-                r"^\[\d\d:\d\d:\d\d\] testproj: done, \d+ tags and \d+ blobs added in \S+, database of \d+ MiB$",
-                out,
-                re.M,
-            )
-        )
-        == 2
+    assert "testproj: fetching" in out
+    assert re.search(
+        r"^\[\d\d:\d\d:\d\d\] testproj: done, \d+ tags and \d+ blobs added in \S+, database of \d+ MiB$",
+        out,
+        re.M,
     )
 
     conn = data.connect_ro(proj / "data" / "data.duckdb")
