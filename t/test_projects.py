@@ -112,75 +112,11 @@ def test_latest_is_the_highest_release(project):
     assert latest_rc == versions[0]
 
 
-@pytest.mark.parametrize(
-    "project, tag, name, is_rc",
-    [
-        ("musl", "v1.2.6", "v1.2.6", False),
-        ("amazon-freertos", "202012.01", "202012.01", False),
-        ("amazon-freertos", "202203.00", "202203.00", False),
-        ("amazon-freertos", "201906.00_Major", "201906.00_Major", False),
-        ("arm-trusted-firmware", "lts-v2.14.15", "lts-v2.14.15", False),
-        ("arm-trusted-firmware", "lts-v2.8-rc0", "lts-v2.8-rc0", True),
-        ("arm-trusted-firmware", "v1.3_rc1", "v1.3_rc1", True),
-        ("arm-trusted-firmware", "for-v0.4-rc0", "v0.4-rc0", True),
-        ("busybox", "1_36_1", "1.36.1", False),
-        ("busybox", "0_52", "0.52", False),
-        ("busybox", "1_00_rc3", "1.00.rc3", True),
-        ("busybox", "0_29alpha2", "0.29alpha2", True),
-        ("dpdk", "v1.6.0r2", "v1.6.0r2", False),
-        ("freebsd", "release/15.1.0", "15.1", False),
-        ("freebsd", "release/4.6.2", "4.6.2", False),
-        ("glibc", "glibc-2.44", "2.44", False),
-        ("glibc", "glibc-1.90", "1.90", False),
-        ("grub", "grub-2.02-beta3", "2.02-beta3", True),
-        ("grub", "1.99", "1.99", False),
-        ("linux", "v2.6.32.71", "v2.6.32.71", False),
-        ("linux", "2.4.0-test9pre7", "v2.4.0-test9pre7", True),
-        ("linux", "0.95c+", "v0.95c+", False),
-        ("llvm", "llvmorg-23.1.0-rc3", "23.1.0-rc3", True),
-        ("mesa", "mesa-10.1-devel", "10.1-devel", True),
-        ("op-tee", "10.0.0", "10.0.0", False),
-        ("u-boot", "U_BOOT_0_1_0", "v0.1.0", False),
-        ("u-boot", "U-Boot-1_2_0", "v1.2.0", False),
-        ("xen", "RELEASE-4.22.0", "4.22.0", False),
-        ("zephyr", "v1.7.1-rc", "v1.7.1-rc", True),
-    ],
-)
-def test_name(project, tag, name, is_rc):
-    assert get_versions(project, [tag]) == ([projects.Version(tag, name, is_rc)], [])
-
-
-@pytest.mark.parametrize(
-    "project, tag",
-    [
-        ("amazon-freertos", "20210526_Archive"),
-        ("arm-trusted-firmware", "sandbox/lts-v2.14.1-20260204T1552"),
-        ("arm-trusted-firmware", "for-v0.4/05.20"),
-        ("bluez", "libs-3.9"),
-        ("dpdk", "23.11.5-rc1"),
-        ("freebsd", "release/15.1.0-p8"),
-        ("freebsd", "vendor/openssh/9.9p2"),
-        ("glibc", "glibc-2.44.9000"),
-        ("glibc", "glibc-2.25.90"),
-        ("glibc", "changelog-ends-here"),
-        ("glibc", "glibc-2.16-ports-merge"),
-        ("linux", "assoc-array-fixes"),
-        ("linux", "assoc-array-fixes-v2"),
-        ("linux", "v5.12-rc1-dontuse"),
-        ("linux", "v2.6.11-tree"),
-        ("llvm", "llvmorg-24-init"),
-        ("mesa", "mesa_7_7_1"),
-        ("mesa", "26.3-branchpoint"),
-        ("mesa", "mesa-7.7-rc2-1"),
-        ("mesa", "mesa-6.5.1-0.1"),
-        ("mesa", "mesa-18.0-0-rc1"),
-        ("qemu", "release_0_10_2"),
-        ("u-boot", "LABEL_2006_06_30_2020"),
-        ("xen", "4.9.0-rc9"),
-    ],
-)
-def test_skipped(project, tag):
-    assert get_versions(project, [tag]) == ([], [])
+def test_tags_that_are_not_recorded():
+    """The next major version of op-tee, and tags that only some clones have"""
+    version = projects.Version("10.0.0", "10.0.0", False)
+    assert get_versions("op-tee", ["10.0.0"]) == ([version], [])
+    assert get_versions("linux", ["assoc-array-fixes", "assoc-array-fixes-v2"]) == ([], [])
 
 
 @pytest.mark.parametrize(

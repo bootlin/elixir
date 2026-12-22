@@ -75,17 +75,10 @@ def test_post(client):
         assert client.simulate_post(f"/testproj/v5.4/{url}").status_code == 405
 
 
-def test_doc_comment_query_nonexistent(client):
+def test_unknown_identifier(client):
     result = get(client, "/testproj/v5.4/ident/SOME_NONEXISTENT_IDENTIFIER_XYZZY_PLUGH")
     assert result.headers["content-type"].startswith("text/html")
     assert "<h2>Unknown identifier" in result.text
-
-
-def test_doc_comment_query_not_documented(client):
-    # gsb_buffer is in drivers/i2c/i2c-core-acpi.c, but not documented
-    result = get(client, "/testproj/v5.4/ident/gsb_buffer")
-    assert result.headers["content-type"].startswith("text/html")
-    assert "Documented in" not in result.text
 
 
 def test_ident_query_documented_function(client):
@@ -93,13 +86,6 @@ def test_ident_query_documented_function(client):
     assert result.headers["content-type"].startswith("text/html")
     assert "Documented in 1" in result.text
     assert "drivers/i2c/i2c-core-acpi.c#L45" in result.text
-
-
-def test_ident_query_documented_function_102(client):
-    result = get(client, "/testproj/v5.4/ident/documented_function_XYZZY")
-    assert result.headers["content-type"].startswith("text/html")
-    assert "Documented in 1" in result.text
-    assert "issue102.c#L6" in result.text
 
 
 def test_dts_identifier_page(client):

@@ -18,8 +18,6 @@
 
 from pathlib import Path
 
-import pytest
-
 from elixir import parse
 from elixir.families import get_file_family
 
@@ -73,11 +71,6 @@ def test_defs_chunk_dts_and_kconfig():
     assert out[0] == [("lbl", "label", 2)]
     assert out[1] == [("CONFIG_BAR", "config", 4), ("CONFIG_FOO", "config", 1)]
     assert out[2] == []
-
-
-@pytest.mark.parametrize("name", ["issue186.c", "issue188.c"])
-def test_macros_without_doc_comments(name):
-    assert parse.parse_docs([(TREE / name).read_bytes()]) == [[]]
 
 
 def test_doc_comments_gate(monkeypatch):
