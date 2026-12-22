@@ -77,6 +77,9 @@ Projects are listed in `PROJECTS`, in `elixir/projects.py`. For example:
 ----
 
 * `remotes`: where `elixir index` fetches the project from
+* `accept_moving_git_tags`: set it to `True` if the project sometimes moves its
+tags to another commit. They are then indexed again, with all versions indexed
+after them. Otherwise, `elixir index` fails to fetch the project
 * `names`: pairs of a regular expression that matches a whole tag, and
 the name to give to this version, or `TAG` to use the tag
 * `rc`: matches the tags of release candidates, or `None` if there are

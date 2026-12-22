@@ -53,6 +53,23 @@ def git_lines(repo_dir, *args):
     return lines
 
 
+def tag_trees(repo_dir, tags):
+    """The hash of the tree of each tag, which only depends on its files"""
+    names = "".join("refs/tags/%s^{tree}\n" % tag for tag in tags)
+    out = subprocess.run(
+        _command(repo_dir, "cat-file", "--batch-check=%(objectname) %(objecttype)"),
+        input=names.encode(),
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout.decode()
+    trees = {}
+    for tag, line in zip(tags, out.splitlines(), strict=True):
+        hash, type = line.split()
+        assert type == "tree", line
+        trees[tag] = hash
+    return trees
+
+
 def list_blobs(repo_dir, tag):
     """(hash, filename, path) of all files of a tag"""
     blobs = []

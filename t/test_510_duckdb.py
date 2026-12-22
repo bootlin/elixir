@@ -45,7 +45,7 @@ def test_invariants(tmp_path):
     db = tmp_path / "data.duckdb"
     conn = data.connect_rw(db)
     insert(conn, "blobs", [(0, b"a" * 20)])
-    insert(conn, "versions", [(0, "v1.0")])
+    insert(conn, "versions", [(0, "v1.0", None)])
     insert(conn, "idents", [(0, "used", None, None, False, False)])
     insert(conn, "version_objects", [(0, 0, "a.c")])
     insert(conn, "defs", [(0, 0, 1, "function", "C")])
@@ -56,7 +56,7 @@ def test_invariants(tmp_path):
     assert data.check_invariants(conn) == []
 
     insert(conn, "blobs", [(2, b"a" * 20)])
-    insert(conn, "versions", [(3, "v2.0")])
+    insert(conn, "versions", [(3, "v2.0", None)])
     insert(conn, "idents", [(4, "used", None, None, False, False)])
     insert(conn, "version_objects", [(9, 0, "a.c"), (0, 9, "a.c")])
     insert(conn, "defs", [(4, 0, 1, "compatible", "C"), (9, 0, 1, "function", "C")])

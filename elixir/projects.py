@@ -53,6 +53,10 @@ class Project:
     # are not in names are reported.
     skip: str | None = None
     remotes: tuple = ()
+    # Follow the tags that upstream moves to another commit. Otherwise, fetching
+    # fails. Only for projects that do it, and with one remote: a tag that
+    # differs between remotes would move at each run.
+    accept_moving_git_tags: bool = False
     # Devicetree compatible strings
     dts_comp: bool = False
     # Links that only make sense in some projects, see filters.py
@@ -78,6 +82,7 @@ PROJECTS = {
     ),
     "arm-trusted-firmware": Project(
         remotes=("https://github.com/ARM-software/arm-trusted-firmware",),
+        accept_moving_git_tags=True,
         names=(
             (r"(lts-)?v\d+\.\d+(\.\d+)?([-_]rc\d+)?", TAG),
             (r"v\d+\.\d+-Juno(-\d+\.\d+(-rc\d+)?)?", TAG),
@@ -118,6 +123,7 @@ PROJECTS = {
     ),
     "coreboot": Project(
         remotes=("https://review.coreboot.org/coreboot.git",),
+        accept_moving_git_tags=True,
         names=((r"\d+\.\d+(\.\d+)?", TAG),),
         rc=None,
         filters=(filters.dts_includes, *filters.KCONFIG, *filters.MAKEFILE),
@@ -320,6 +326,7 @@ PROJECTS = {
     ),
     "zephyr": Project(
         remotes=("https://github.com/zephyrproject-rtos/zephyr",),
+        accept_moving_git_tags=True,
         names=((r"v\d+\.\d+\.\d+(-rc\d*)?", TAG),),
         rc=r".*-rc\d*",
         # zephyr-v1.0.0 duplicates v1.0.0

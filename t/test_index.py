@@ -17,6 +17,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import dataclasses
 import os
 import re
 import subprocess
@@ -25,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from elixir import cli, data, index, update
+from elixir import cli, data, index, projects, update
 
 
 def build_source_repo(path):
@@ -141,6 +142,32 @@ def test_index_pipeline(tmp_path, monkeypatch, capsys):
     assert tags == ["v1.0"]
 
 
+def test_moved_tag(tmp_path, monkeypatch, capsys):
+    src = build_source_repo(tmp_path / "src")
+    root = tmp_path / "root"
+    proj = root / "testproj"
+    index.project_init(proj)
+    index.project_add_remote(proj, src)
+    monkeypatch.setattr(update, "num_threads", 2)
+    assert index.run(root, ["testproj"]) == []
+
+    (Path(src) / "bar.c").write_text("int bar;\n")
+    git = ["git", "-C", src, "-c", "user.name=t", "-c", "user.email=t"]
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "bar"], check=True)
+    subprocess.run([*git, "tag", "-f", "v1.0"], check=True)
+    assert index.run(root, ["testproj"]) == ["testproj"]
+
+    project = dataclasses.replace(projects.PROJECTS["testproj"], accept_moving_git_tags=True)
+    monkeypatch.setitem(projects.PROJECTS, "testproj", project)
+    capsys.readouterr()
+    assert index.run(root, ["testproj"]) == []
+    assert "testproj: tags moved: v1.0;" in capsys.readouterr().out
+    with data.connect_ro(proj / "data" / "data.duckdb") as conn:
+        files = conn.execute("SELECT filepath FROM version_objects ORDER BY ALL").fetchall()
+    assert files == [("bar.c",), ("foo.c",)]
+
+
 def test_index_all_and_names_exclusive(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit):
@@ -211,6 +238,9 @@ def test_default_remotes_table():
     assert all(urls for urls in index.DEFAULT_REMOTES.values())
     assert len(index.DEFAULT_REMOTES["dpdk"]) == 2
     assert len(index.DEFAULT_REMOTES["linux"]) == 3
+    # Their tags could differ, and move at each run
+    for project in projects.PROJECTS.values():
+        assert not project.accept_moving_git_tags or len(project.remotes) == 1
 
 
 def remote_urls(project_dir):

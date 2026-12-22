@@ -60,7 +60,7 @@ class Site:
         db = data.connect_rw(str(data_dir / "data.duckdb"))
         db.execute("INSERT INTO blobs VALUES (0, 'hash'::BLOB)")
         for i, tag in enumerate(tags if indexed is None else indexed):
-            db.execute("INSERT INTO versions VALUES (?, ?)", [i, tag])
+            db.execute("INSERT INTO versions (versionid, tag) VALUES (?, ?)", [i, tag])
             db.execute("INSERT INTO version_objects VALUES (?, 0, 'Makefile')", [i])
         db.close()
 

@@ -76,6 +76,9 @@ def connect_rw(path, threads=2, memory_limit="512MB"):
             versionid INTEGER PRIMARY KEY,
             tag       VARCHAR NOT NULL
         );
+        -- The Git tree, to detect tags that moved. NULL if indexed before this
+        -- column was added.
+        ALTER TABLE versions ADD COLUMN IF NOT EXISTS tree VARCHAR;
         -- The columns after name are set by compact()
         CREATE TABLE IF NOT EXISTS idents (
             identid    INTEGER PRIMARY KEY,

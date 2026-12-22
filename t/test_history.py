@@ -17,15 +17,17 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import dataclasses
 import multiprocessing
 import os
 import signal
 from pathlib import Path
 
+import duckdb
 import history
 import pytest
 
-from elixir import data, update
+from elixir import data, projects, update
 
 GOLDEN = Path(__file__).resolve().parent / "goldens" / "history.txt"
 
@@ -178,3 +180,64 @@ def test_killed_run(history_dir, project_dir, point, tags):
     update.run(project_dir)
     assert history.dump(project_dir) == history.dump(history_dir)
     assert os.listdir(project_dir / "data") == ["data.duckdb"]
+
+
+@pytest.fixture
+def moving_tags(monkeypatch):
+    project = projects.PROJECTS[history.PROJECT]
+    project = dataclasses.replace(project, accept_moving_git_tags=True)
+    monkeypatch.setitem(projects.PROJECTS, history.PROJECT, project)
+
+
+@pytest.mark.parametrize("target", ["v6.0", "v6.4-rc1"])
+@pytest.mark.parametrize("tag", history.TAGS)
+def test_moved_tag(history_dir, project_dir, moving_tags, capsys, tag, target):
+    """All tables are as if the tag had always been there, even ids"""
+    list(history.build(project_dir))
+    repo_dir = project_dir / "repo"
+    commit = history.git(repo_dir, "rev-parse", tag).decode().strip()
+    history.git(repo_dir, "tag", "-f", tag, target)
+    update.run(project_dir)
+    assert (tables(project_dir) == tables(history_dir)) == (tag == target)
+
+    capsys.readouterr()
+    history.git(repo_dir, "tag", "-f", tag, commit)
+    update.run(project_dir)
+    assert tables(project_dir) == tables(history_dir)
+    assert ("tags moved: %s;" % tag in capsys.readouterr().out) == (tag != target)
+
+
+def test_moved_tag_same_files(project_dir, moving_tags, capsys):
+    """Nothing to index, and the database is not modified"""
+    list(history.build(project_dir))
+    update.run(project_dir)
+    db = project_dir / "data" / "data.duckdb"
+    before = db.stat()
+    capsys.readouterr()
+
+    repo_dir = project_dir / "repo"
+    history.git(repo_dir, "commit", "-q", "--allow-empty", "-m", "same files")
+    history.git(repo_dir, "tag", "-f", "-a", "-m", "signed", "v6.4-rc1")
+    update.run(project_dir)
+    assert "linux: 0 new tags, 5 already indexed" in capsys.readouterr().out
+    assert (db.stat().st_mtime_ns, db.stat().st_size) == (before.st_mtime_ns, before.st_size)
+
+
+def test_database_without_trees(history_dir, project_dir, monkeypatch, capsys):
+    """Made before versions had them: they count as moved"""
+    list(history.build(project_dir))
+    update.run(project_dir)
+    db = project_dir / "data" / "data.duckdb"
+    with duckdb.connect(db) as conn:
+        conn.execute("ALTER TABLE versions DROP COLUMN tree")
+    capsys.readouterr()
+
+    update.run(project_dir)
+    assert "linux: 0 new tags, 5 already indexed" in capsys.readouterr().out
+
+    project = projects.PROJECTS[history.PROJECT]
+    project = dataclasses.replace(project, accept_moving_git_tags=True)
+    monkeypatch.setitem(projects.PROJECTS, history.PROJECT, project)
+    update.run(project_dir)
+    assert "linux: 5 new tags, 0 already indexed" in capsys.readouterr().out
+    assert tables(project_dir) == tables(history_dir)

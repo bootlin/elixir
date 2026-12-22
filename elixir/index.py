@@ -59,7 +59,9 @@ def project_fetch(project_dir):
     """Fetch all remotes, then gc: an aggressive one with ELIXIR_GC set, or if
     the previous one failed"""
     repo_dir = os.path.join(project_dir, "repo")
-    repo.git(repo_dir, "fetch", "--all", "--tags", "-j4")
+    project = PROJECTS.get(os.path.basename(project_dir))
+    force = ["--force"] if project and project.accept_moving_git_tags else []
+    repo.git(repo_dir, "fetch", "--all", "--tags", "-j4", *force)
     if os.path.exists(os.path.join(repo_dir, "gc.log")) or os.environ.get("ELIXIR_GC"):
         repo.git(repo_dir, "gc", "--aggressive")
     else:

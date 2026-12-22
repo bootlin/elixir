@@ -30,6 +30,11 @@
 # of workers thus do not change the result: two builds of the same versions are
 # the same, even their ids.
 #
+# If a tag moved, it is removed with all versions indexed after it, and they are
+# indexed again. Removing only the tag is not enough: later versions share blobs
+# with it, whose references it decided. As ids follow the order of the versions,
+# the result is the same as if the old tag never existed.
+#
 # DuckDB allows one writer process. Workers thus write their rows to Parquet
 # files, which the parent loads.
 
@@ -237,8 +242,11 @@ def refs_rows(files, project):
 
 
 # What the steps share. next_ids has the first free id of each table, see
-# read_next_ids(), and label is the one of the batch.
-Ctx = namedtuple("Ctx", "conn pool project repo_dir rows_dir next_ids label", defaults=(None,))
+# read_next_ids(), trees is from repo.tag_trees(), and label is the one of the
+# batch.
+Ctx = namedtuple(
+    "Ctx", "conn pool project repo_dir rows_dir trees next_ids label", defaults=(None,)
+)
 
 
 def read_next_ids(conn):
@@ -249,6 +257,50 @@ def read_next_ids(conn):
                (SELECT coalesce(max(versionid) + 1, 0) FROM versions),
                (SELECT coalesce(max(identid) + 1, 0) FROM idents)""").fetchone()
     return dict(zip(("blobs", "versions", "idents"), ids, strict=True))
+
+
+def find_moved_tags(conn, trees):
+    """(versionid, tag) of the tags that have other files than when they were
+    indexed, the oldest first"""
+    rows = conn.execute("SELECT versionid, tag, tree FROM versions ORDER BY versionid").fetchall()
+    return [(id, tag) for id, tag, tree in rows if tag in trees and trees[tag] != tree]
+
+
+def remove_versions(conn, first_versionid):
+    """Remove a version and all those indexed after it. Returns their number.
+
+    The connection has to be opened again after that, see read_next_ids()."""
+    first_blobid = conn.execute(
+        "SELECT coalesce(max(blobid) + 1, 0) FROM version_objects_all WHERE versionid < ?",
+        [first_versionid],
+    ).fetchone()[0]
+    versions, blobs = [first_versionid], [first_blobid]
+    conn.execute("BEGIN TRANSACTION")
+    conn.execute("DELETE FROM version_objects WHERE versionid >= ?", versions)
+    conn.execute("DELETE FROM version_objects_stage WHERE versionid >= ?", versions)
+    conn.execute("DELETE FROM defs WHERE blobid >= ?", blobs)
+    conn.execute("DELETE FROM defs_stage WHERE blobid >= ?", blobs)
+    conn.execute("DELETE FROM refs WHERE blobid >= ?", blobs)
+    conn.execute("DELETE FROM refs_stage WHERE blobid >= ?", blobs)
+    conn.execute("DELETE FROM docs WHERE blobid >= ?", blobs)
+    conn.execute("DELETE FROM docs_stage WHERE blobid >= ?", blobs)
+    # Older blobs are parsed as bindings by the first version that has them there
+    conn.execute(
+        """
+        CREATE OR REPLACE TEMP TABLE bindings AS
+        SELECT DISTINCT blobid FROM version_objects_all WHERE starts_with(filepath, ?)""",
+        [bindings_dir],
+    )
+    conn.execute("DELETE FROM docs WHERE family = 'B' AND blobid NOT IN (FROM bindings)")
+    conn.execute("DELETE FROM docs_stage WHERE family = 'B' AND blobid NOT IN (FROM bindings)")
+    conn.execute("DELETE FROM blobs WHERE blobid >= ?", blobs)
+    conn.execute("""
+        DELETE FROM idents WHERE identid > (
+            SELECT coalesce(max(identid), -1)
+            FROM (SELECT identid FROM defs_all UNION ALL SELECT identid FROM docs_all))""")
+    removed = conn.execute("DELETE FROM versions WHERE versionid >= ?", versions).fetchone()[0]
+    conn.execute("COMMIT")
+    return removed
 
 
 def index_tags(ctx, tags):
@@ -282,7 +334,10 @@ def index_batch(ctx, tags):
     first_versionid = ctx.next_ids["versions"]
     versions = list(enumerate(tags, first_versionid))
     ctx.next_ids["versions"] += len(versions)
-    ctx.conn.executemany("INSERT INTO versions VALUES (?, ?)", versions)
+    ctx.conn.executemany(
+        "INSERT INTO versions VALUES (?, ?, ?)",
+        [(versionid, tag, ctx.trees[tag]) for versionid, tag in versions],
+    )
     jobs = [(versionid, tag, ctx.repo_dir, ctx.rows_dir) for versionid, tag in versions]
     run_jobs(ctx, "listing files", list_files, jobs)
     new_blobs = load_files(ctx)
@@ -549,21 +604,33 @@ def run(project_dir):
             # Most likely a web server that has the database open
             raise UpdateError("%s: cannot open the database for writing: %s" % (project, e)) from e
 
-        done = {row[0] for row in conn.execute("SELECT tag FROM versions").fetchall()}
         versions, unknown_tags = projects.get_versions(
             project, [repo.decode(tag) for tag in repo.git_lines(repo_dir, "tag")]
         )
         for tag in unknown_tags:
             log("%s: skipping unknown tag %s, see elixir/projects.py" % (project, tag))
 
+        trees = repo.tag_trees(repo_dir, [v.tag for v in versions])
+        if projects.PROJECTS[project].accept_moving_git_tags:
+            moved = find_moved_tags(conn, trees)
+            if moved:
+                removed = remove_versions(conn, moved[0][0])
+                log(
+                    "%s: tags moved: %s; indexing again the %d versions from %s"
+                    % (project, " ".join(tag for _, tag in moved), removed, moved[0][1])
+                )
+                conn.close()
+                conn = data.connect_rw(db_path, threads=num_threads, memory_limit=memory_limit)
+
         # Oldest first
+        done = {row[0] for row in conn.execute("SELECT tag FROM versions").fetchall()}
         tags = [v.tag for v in reversed(versions) if v.tag not in done]
         log(
             "%s: %d new tags, %d already indexed (repo %s, data %s)"
             % (project, len(tags), len(done), repo_dir, data_dir)
         )
 
-        ctx = Ctx(conn, pool, project, repo_dir, rows_dir, read_next_ids(conn))
+        ctx = Ctx(conn, pool, project, repo_dir, rows_dir, trees, read_next_ids(conn))
         new_blobs = index_tags(ctx, tags)
         remove_rows(rows_dir)  # leave the space to the sort
 
