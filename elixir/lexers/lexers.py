@@ -232,6 +232,12 @@ class KconfigLexer(Lexer):
                     min_whitespace = KconfigLexer.count_kconfig_help_whitespace(
                         start_whitespace.group(0)
                     )
+                    if min_whitespace == 0:
+                        # not indented: there is no help text
+                        # /linux/v3.10/source/drivers/video/Kconfig#L1169
+                        if current_pos > start_help_text_pos:
+                            yield collect_tokens(start_help_text_pos, current_pos)
+                        return
                     current_pos = span[1]
                 else:
                     cur_whitespace = KconfigLexer.count_kconfig_help_whitespace(

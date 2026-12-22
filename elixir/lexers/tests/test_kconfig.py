@@ -46,6 +46,32 @@ config 64BIT # comment2
             ],
         )
 
+    def test_empty_help(self):
+        self.lex(
+            """
+config A
+    help
+
+config B
+    help
+config C
+    select D
+""",
+            [
+                ["SPECIAL", "config"],
+                ["IDENTIFIER", "A"],
+                ["SPECIAL", "help"],
+                ["COMMENT", "\n"],
+                ["SPECIAL", "config"],
+                ["IDENTIFIER", "B"],
+                ["SPECIAL", "help"],
+                ["SPECIAL", "config"],
+                ["IDENTIFIER", "C"],
+                ["SPECIAL", "select"],
+                ["IDENTIFIER", "D"],
+            ],
+        )
+
     def test_keywords(self):
         self.lex(
             r""",
