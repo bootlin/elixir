@@ -120,6 +120,35 @@ def test_defs_assembly_and_special_names():
     assert parse.parse_defs([(blob, b"a.h", "C")]) == [[("Y", "macro", 2)]]
 
 
+def test_defs_assembly_blocks():
+    """ctags parses them with another parser than the rest of the file"""
+    blob = b"""int before;
+#ifdef __ASSEMBLY__
+#define A(name) \\
+	.globl name
+.macro B
+.endm
+#else
+#define C 1
+#endif
+#ifndef __ASSEMBLER__
+int d(void);
+#else
+#define E 1
+#endif
+int after;
+"""
+    assert sorted(parse.parse_defs([(blob, b"a.h", "C")])[0]) == [
+        ("A", "macro", 3),
+        ("B", "macro", 5),
+        ("C", "macro", 8),
+        ("E", "macro", 13),
+        ("after", "variable", 15),
+        ("before", "variable", 1),
+        ("d", "prototype", 11),
+    ]
+
+
 def test_doc_comments_gate_keeps_ordinary_comments():
     blob = b'char *s = "/**";\nint f(void) { return 0; }\n'
     assert parse.parse_docs([blob]) == [[]]

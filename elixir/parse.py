@@ -76,7 +76,8 @@ def _ctags(flags, files):
 
 # The families of files that ctags parses
 DEFS_FLAGS = {
-    "C": (b"--kinds-c=+p+x", b"--extras=-{anonymous}"),
+    # guest: ctags parses the blocks of __ASSEMBLY__ as assembly, or skips them
+    "C": (b"--kinds-c=+p+x", b"--extras=+{guest}-{anonymous}"),
     "K": (b"--language-force=kconfig", b"--kinds-kconfig=c", b"--extras-kconfig=-{configPrefixed}"),
     "D": (b"--language-force=dts",),
 }
