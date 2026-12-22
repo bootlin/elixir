@@ -84,7 +84,9 @@ DEFS_FLAGS = {
 
 # Functions that ctags does not find, mostly in .S files
 _ENTRY = re.compile(rb"\s*ENTRY\((\w+)\)")
-_SYSCALL_DEFINE = re.compile(rb"SYSCALL_DEFINE[0-9]\(\s*(\w+)\W")
+# SYSCALL_DEFINE3(open, ...), or SYSCALL_DEFINE(pread64)(...) before Linux v3.10
+_SYSCALL_DEFINE = re.compile(rb"SYSCALL_DEFINE[0-9]?\(\s*(\w+)\W")
+_COMPAT_SYSCALL_DEFINE = re.compile(rb"COMPAT_SYSCALL_DEFINE[0-9]\(\s*(\w+)\W")
 
 
 def _scan(blob, pattern, prefix=b""):
@@ -100,6 +102,7 @@ def _family_defs(blob, family, tags):
             *(tag for tag in tags if tag[0] != b"operator"),
             *_scan(blob, _ENTRY),
             *_scan(blob, _SYSCALL_DEFINE, b"sys_"),
+            *_scan(blob, _COMPAT_SYSCALL_DEFINE, b"compat_sys_"),
         ]
     defs = [(ident_name(decode(name), family), kind, line) for name, kind, line in tags]
     # Options are only defined in Kconfig files

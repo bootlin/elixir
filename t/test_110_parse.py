@@ -120,6 +120,26 @@ def test_defs_assembly_and_special_names():
     assert parse.parse_defs([(blob, b"a.h", "C")]) == [[("Y", "macro", 2)]]
 
 
+def test_defs_syscalls():
+    blob = b"""SYSCALL_DEFINE0(getppid)
+{
+}
+SYSCALL_DEFINE(pread64)(unsigned int fd, loff_t pos)
+{
+}
+COMPAT_SYSCALL_DEFINE2(truncate, const char __user *, path, compat_off_t, length)
+{
+}
+#define SYSCALL_DEFINE1(name, ...) SYSCALL_DEFINEx(1, _##name, __VA_ARGS__)
+"""
+    defs = parse.parse_defs([(blob, b"a.c", "C")])[0]
+    assert [d for d in defs if "sys_" in d[0]] == [
+        ("sys_getppid", "function", 1),
+        ("sys_pread64", "function", 4),
+        ("compat_sys_truncate", "function", 7),
+    ]
+
+
 def test_defs_assembly_blocks():
     """ctags parses them with another parser than the rest of the file"""
     blob = b"""int before;
