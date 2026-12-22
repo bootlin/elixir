@@ -199,6 +199,23 @@ def test_index_continues_past_failed_projects(tmp_path, capsys):
     assert capsys.readouterr().err.count("elixir: index") == 2
 
 
+def test_index_continues_past_crash(tmp_path, monkeypatch, capsys):
+    def crash_once(project_dir):
+        if project_dir.endswith("custom1"):
+            raise ZeroDivisionError
+
+    monkeypatch.setattr(index, "project_fetch", lambda project_dir: None)
+    monkeypatch.setattr(update, "run", crash_once)
+    assert index.run(tmp_path, ["custom1", "custom2"]) == ["custom1"]
+    assert "ZeroDivisionError" in capsys.readouterr().err
+    assert (tmp_path / "custom1" / "incomplete").exists()
+    assert not (tmp_path / "custom2" / "incomplete").exists()
+
+    monkeypatch.setattr(update, "run", lambda project_dir: None)
+    assert index.run(tmp_path, ["custom1"]) == []
+    assert not (tmp_path / "custom1" / "incomplete").exists()
+
+
 def test_index_continues_past_locked_database(tmp_path, monkeypatch, capfd):
     # A database that a web server has open fails, and the next one is indexed
     src = build_source_repo(tmp_path / "src")

@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 
 from elixir import repo, update
 from elixir.projects import PROJECTS
@@ -72,6 +73,12 @@ def project_index(project_dir):
     """Fetch and index a project, twice if it is new: the first time takes so
     long that there may be new tags"""
     name = os.path.basename(project_dir)
+    # Stays there after a failure, even if the process is killed: utils/lxr then
+    # goes back to the previous data
+    marker = os.path.join(project_dir, "incomplete")
+    os.makedirs(project_dir, exist_ok=True)
+    open(marker, "w").close()
+
     project_init(project_dir)
     for url in DEFAULT_REMOTES.get(name, ()):
         project_add_remote(project_dir, url)
@@ -84,6 +91,7 @@ def project_index(project_dir):
         project_fetch(project_dir)
         update.log("%s: fetched in %s" % (name, update.fmt_secs(time.monotonic() - start)))
         update.run(project_dir)
+    os.remove(marker)
 
 
 def run(root, names):
@@ -97,6 +105,10 @@ def run(root, names):
             project_index(os.path.join(root, name))
         except (update.UpdateError, subprocess.CalledProcessError) as e:
             print("elixir: index %s: %s" % (name, e), file=sys.stderr, flush=True)
+            failed.append(name)
+        except Exception:  # a bug, which may not concern the other projects
+            print("elixir: index %s:" % name, file=sys.stderr)
+            traceback.print_exc()
             failed.append(name)
     update.log(
         "%d projects indexed, %d failed%s"

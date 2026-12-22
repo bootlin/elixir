@@ -49,11 +49,23 @@ update_index_nolock()
         docker rm lxr-indexing || true
 
         # The web server has priority: the default is 1024 shares
+        status=0
         docker run -i --name lxr-indexing		\
         	--cpu-shares=256			\
         	-v "$cold_data":/srv/elixir-data	\
         	--entrypoint nice elixir		\
-        	elixir -C /srv/elixir-data index --all
+        	elixir -C /srv/elixir-data index --all || status=$?
+
+        # Projects that failed keep their previous data. New ones have none.
+        for marker in "$cold_data"/*/incomplete; do
+        	test -e "$marker" || continue
+        	project="$(basename "$(dirname "$marker")")"
+        	>&2 echo "error: $project failed, see the logs"
+        	rm -rf "${cold_data:?}/${project:?}"
+        	if test -e "$hot_data/$project"; then
+        		cp -a "$hot_data/$project" "$cold_data/"
+        	fi
+        done
 
         # Only update the symlink when something new got indexed. We want to
         # avoid restarting the HTTP server container if nothing changed.
@@ -61,8 +73,13 @@ update_index_nolock()
             ln -snf "$cold_data" /srv/elixir-data
         fi
 
-        echo "CONFIRMED SUCCESS"
+        if test "$status" -eq 0; then
+        	echo "CONFIRMED SUCCESS"
+        else
+        	>&2 echo "error: indexing failed with status $status"
+        fi
         date -Is
+        exit "$status"
 }
 
 update_sources()
@@ -99,12 +116,14 @@ index()
 {
         hot_data="$(readlink -f /srv/elixir-data)"
 
-        update_index
+        status=0
+        update_index || status=$?
 
         new_hot_data="$(readlink -f /srv/elixir-data)"
         if test "$hot_data" != "$new_hot_data"; then
             restart_container
         fi
+        return "$status"
 }
 
 functions="deploy
