@@ -1,0 +1,107 @@
+From 44b87e59edef4363278c64686fe3e2012e63fda9 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Th=C3=A9o=20Lebrun?= <theo.lebrun@bootlin.com>
+Date: Tue, 22 Dec 2026 08:46:53 +0100
+Subject: [PATCH] C++: reset the state of the "final" keyword for each input
+ file
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Whether "final" is a keyword is a global flag, set at the start of a class
+head and cleared at its end. It is also set when ctags starts, and was not
+reset between input files: each file inherited it from the previous one.
+
+Elixir, a source code indexer, gives many files to each ctags process. The
+tags of a file changed with the files that happened to come before it:
+clang/test/Parser/cxx0x-ambig.cpp in LLVM, which has "namespace final {",
+got 0 definitions if no class was parsed before, 99 otherwise.
+
+Clear the flag at the start of each file. Also clear it on the one path that
+left a class head without doing so: "struct S operator+ (struct S x);".
+
+Signed-off-by: Théo Lebrun <theo.lebrun@bootlin.com>
+---
+ Units/parser-cxx.r/cxx-final-as-identifier.d/args.ctags  | 2 ++
+ .../parser-cxx.r/cxx-final-as-identifier.d/expected.tags | 9 +++++++++
+ Units/parser-cxx.r/cxx-final-as-identifier.d/input-0.cpp | 7 +++++++
+ Units/parser-cxx.r/cxx-final-as-identifier.d/input.cpp   | 5 +++++
+ parsers/cxx/cxx_parser.c                                 | 7 +++++++
+ 5 files changed, 30 insertions(+)
+ create mode 100644 Units/parser-cxx.r/cxx-final-as-identifier.d/args.ctags
+ create mode 100644 Units/parser-cxx.r/cxx-final-as-identifier.d/expected.tags
+ create mode 100644 Units/parser-cxx.r/cxx-final-as-identifier.d/input-0.cpp
+ create mode 100644 Units/parser-cxx.r/cxx-final-as-identifier.d/input.cpp
+
+diff --git a/Units/parser-cxx.r/cxx-final-as-identifier.d/args.ctags b/Units/parser-cxx.r/cxx-final-as-identifier.d/args.ctags
+new file mode 100644
+index 000000000..9d94e560f
+--- /dev/null
++++ b/Units/parser-cxx.r/cxx-final-as-identifier.d/args.ctags
+@@ -0,0 +1,2 @@
++--sort=no
++--kinds-c++=+p
+diff --git a/Units/parser-cxx.r/cxx-final-as-identifier.d/expected.tags b/Units/parser-cxx.r/cxx-final-as-identifier.d/expected.tags
+new file mode 100644
+index 000000000..e43759d10
+--- /dev/null
++++ b/Units/parser-cxx.r/cxx-final-as-identifier.d/expected.tags
+@@ -0,0 +1,9 @@
++final	input.cpp	/^namespace final {$/;"	n	file:
++a	input.cpp	/^	int a;$/;"	v	namespace:final	typeref:typename:int
++b	input.cpp	/^int b;$/;"	v	typeref:typename:int
++S	input-0.cpp	/^struct S { int m; };$/;"	s	file:
++m	input-0.cpp	/^struct S { int m; };$/;"	m	struct:S	typeref:typename:int	file:
++operator +	input-0.cpp	/^struct S operator+ (struct S x, struct S y);$/;"	p	typeref:struct:S	file:
++final	input-0.cpp	/^namespace final {$/;"	n	file:
++c	input-0.cpp	/^	int c;$/;"	v	namespace:final	typeref:typename:int
++d	input-0.cpp	/^int d;$/;"	v	typeref:typename:int
+diff --git a/Units/parser-cxx.r/cxx-final-as-identifier.d/input-0.cpp b/Units/parser-cxx.r/cxx-final-as-identifier.d/input-0.cpp
+new file mode 100644
+index 000000000..f428c6860
+--- /dev/null
++++ b/Units/parser-cxx.r/cxx-final-as-identifier.d/input-0.cpp
+@@ -0,0 +1,7 @@
++struct S { int m; };
++// This is a function, not a struct
++struct S operator+ (struct S x, struct S y);
++namespace final {
++	int c;
++}
++int d;
+diff --git a/Units/parser-cxx.r/cxx-final-as-identifier.d/input.cpp b/Units/parser-cxx.r/cxx-final-as-identifier.d/input.cpp
+new file mode 100644
+index 000000000..b16865530
+--- /dev/null
++++ b/Units/parser-cxx.r/cxx-final-as-identifier.d/input.cpp
+@@ -0,0 +1,5 @@
++// "final" is an identifier here, and no class was parsed before
++namespace final {
++	int a;
++}
++int b;
+diff --git a/parsers/cxx/cxx_parser.c b/parsers/cxx/cxx_parser.c
+index 393ef2e86..f29bb21fd 100644
+--- a/parsers/cxx/cxx_parser.c
++++ b/parsers/cxx/cxx_parser.c
+@@ -1093,7 +1093,11 @@ static bool cxxParserParseClassStructOrUnionInternal(
+ 			/* The statement declears or defines an operator,
+ 			 * not a class, struct not union. */
+ 			if(g_cxx.pToken->eKeyword == CXXKeywordOPERATOR)
++			{
++				cxxKeywordEnableFinal(false);
++				CXX_DEBUG_LEAVE_TEXT("Found an operator");
+ 				return true;
++			}
+ 			continue;
+ 		}
+ 
+@@ -2015,6 +2019,9 @@ static rescanReason cxxParserMain(const unsigned int passCount)
+ 
+ 	g_cxx.bInCXX11Attribute = false;
+ 
++	// It is only enabled while parsing the head of a class.
++	cxxKeywordEnableFinal(false);
++
+ 	bool bRet = cxxParserParseBlock(false);
+ 
+ 	cppTerminate ();

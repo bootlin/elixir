@@ -1,3 +1,28 @@
+FROM debian:forky AS ctags
+
+RUN \
+  apt-get update && \
+  apt-get --no-install-recommends -y install \
+    autoconf \
+    automake \
+    build-essential \
+    ca-certificates \
+    git \
+    pkg-config
+
+WORKDIR /build/
+
+COPY docker/ctags-final-keyword.patch ./
+
+RUN \
+  git -c advice.detachedHead=false clone --branch v6.2.1 --depth 1 \
+    https://github.com/universal-ctags/ctags.git && \
+  cd ctags && \
+  git apply ../ctags-final-keyword.patch && \
+  ./autogen.sh && \
+  ./configure && \
+  make -j $(nproc) ctags
+
 FROM debian:forky AS base
 
 RUN \
@@ -8,8 +33,9 @@ RUN \
     ca-certificates \
     apache2 \
     libapache2-mod-wsgi-py3 \
-    universal-ctags \
     wget
+
+COPY --from=ctags /build/ctags/ctags /usr/local/bin/
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /uvx /usr/local/bin/
 
