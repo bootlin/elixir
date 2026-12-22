@@ -21,7 +21,7 @@ import os
 from collections import namedtuple
 from collections.abc import Callable
 from itertools import groupby
-from re import search, sub
+from re import sub
 from typing import Any
 from urllib import parse
 
@@ -200,6 +200,11 @@ def validate_project_and_version(req, project, version):
     return project, name, query
 
 
+# Quotes the path of a file for a URL
+def quote_path(path: str) -> str:
+    return parse.quote(path, safe="/,+=:;@")
+
+
 # Returns base url of source pages
 # project and version are assumed to be unquoted
 def get_source_base_url(project: str, version: str) -> str:
@@ -210,7 +215,7 @@ def get_source_base_url(project: str, version: str) -> str:
 def stringify_source_path(project: str, version: str, path: str) -> str:
     if not path.startswith("/"):
         path = "/" + path
-    path = f"{get_source_base_url(project, version)}{path}"
+    path = f"{get_source_base_url(project, version)}{quote_path(path)}"
     return path.rstrip("/")
 
 
@@ -235,11 +240,11 @@ class IndexResource:
 
 
 # Handles source URLs, those of the root directory have no path
-# Path parameters are assumed to be unquoted by converters
 class SourceResource:
     def on_get(self, req, resp, project: str, version: str, path: str = ""):
         project, version, query = validate_project_and_version(req, project, version)
 
+        path = parse.unquote(path)
         if not path.startswith("/") and len(path) != 0:
             path = f"/{path}"
 
@@ -248,8 +253,8 @@ class SourceResource:
             resp.location = stringify_source_path(project, version, path)
             return
 
-        # Check if path contains only allowed characters
-        if not search("^[A-Za-z0-9_/.,+-=]*$", path):
+        # It cannot be in the argument of a command
+        if "\0" in path:
             raise ElixirProjectError(
                 "Error",
                 "Path contains characters that are not allowed",
@@ -517,8 +522,6 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
     _, fname = os.path.split(path)
     family = get_file_family(path)
 
-    source_base_url = get_source_base_url(project, version)
-
     def get_ident_url(ident, ident_family):
         return stringify_ident_path(project, version, ident_family, ident)
 
@@ -529,8 +532,10 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
         path,
         idents,
         get_ident_url,
-        lambda path: f"{source_base_url}{'/' if not path.startswith('/') else ''}{path}",
-        lambda rel_path: f"{source_base_url}{os.path.dirname(path)}/{rel_path}",
+        lambda path: stringify_source_path(project, version, path),
+        lambda rel_path: stringify_source_path(
+            project, version, f"{os.path.dirname(path)}/{rel_path}"
+        ),
     )
 
     html_code_block = format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
@@ -557,11 +562,10 @@ def get_directory_entries(q: Query, base_url, version: str, path: str) -> list[D
 
     for type, name, size, perm in q.get_dir_contents(version, path):
         file_path = f"{path}/{name}"
+        url = f"{base_url}{quote_path(file_path)}"
 
         if type == "tree":
-            dir_entries.append(
-                DirectoryEntry("tree", name, file_path, f"{base_url}{file_path}", None)
-            )
+            dir_entries.append(DirectoryEntry("tree", name, file_path, url, None))
         elif type == "blob":
             # 120000 permission means it's a symlink
             if perm == "120000":
@@ -571,13 +575,15 @@ def get_directory_entries(q: Query, base_url, version: str, path: str) -> list[D
 
                 dir_entries.append(
                     DirectoryEntry(
-                        "symlink", name, link_target_path, f"{base_url}{link_target_path}", size
+                        "symlink",
+                        name,
+                        link_target_path,
+                        f"{base_url}{quote_path(link_target_path)}",
+                        size,
                     )
                 )
             else:
-                dir_entries.append(
-                    DirectoryEntry("blob", name, file_path, f"{base_url}{file_path}", size)
-                )
+                dir_entries.append(DirectoryEntry("blob", name, file_path, url, size))
 
     return dir_entries
 
@@ -598,7 +604,7 @@ def generate_source_page(
     breadcrumb_urls = []
     for p in path_split:
         path_temp += "/" + p
-        breadcrumb_urls.append((p, f"{source_base_url}{path_temp}"))
+        breadcrumb_urls.append((p, f"{source_base_url}{quote_path(path_temp)}"))
 
     if type == "tree":
         back_path = os.path.dirname(path[:-1])
@@ -607,7 +613,7 @@ def generate_source_page(
 
         template_ctx = {
             "dir_entries": get_directory_entries(q, source_base_url, version, path),
-            "back_url": f"{source_base_url}{back_path}" if path != "" else None,
+            "back_url": f"{source_base_url}{quote_path(back_path)}" if path != "" else None,
         }
         template = ctx.jinja_env.get_template("tree.html")
     elif type == "blob":
@@ -711,7 +717,9 @@ def generate_ident_page(
 
 def get_jinja_env():
     loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
-    return jinja2.Environment(loader=loader, autoescape=True)
+    env = jinja2.Environment(loader=loader, autoescape=True)
+    env.filters["quote_path"] = quote_path
+    return env
 
 
 # see https://falcon.readthedocs.io/en/v3.1.2/user/recipes/raw-url-path.html
@@ -722,6 +730,8 @@ class RawPathComponent:
         raw_uri = req.env.get("RAW_URI") or req.env.get("REQUEST_URI")
         if raw_uri:
             req.path, _, _ = raw_uri.partition("?")
+        else:
+            req.path = quote_path(req.path)
 
 
 # Adds request context to all requests

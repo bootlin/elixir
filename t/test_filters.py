@@ -159,7 +159,7 @@ def test_overlap(links):
 
 def test_escape(render):
     html = render("/a.c", '#include "<b>&\'.h"\n')
-    assert 'source//&lt;b&gt;&amp;&#x27;.h">&lt;b&gt;&amp;&#39;.h</a>' in html
+    assert 'source//%3Cb%3E%26%27.h">&lt;b&gt;&amp;&#39;.h</a>' in html
 
 
 def test_highlighting_of_links(render):

@@ -4,7 +4,7 @@
         <h2>{{ title }} in {{ symbols|length }} files {{- ' as a '+type if type else '' }}:</h2>
         <ul>
         {% for symbol in symbols %}
-            {% set url = source_base_url + '/' + symbol.path + '#L' %}
+            {% set url = source_base_url + '/' + symbol.path|quote_path + '#L' %}
             <li>
             <a href="{{ url }}{{ symbol.lines[0] }}">
                 <strong>{{ symbol.path }}</strong>

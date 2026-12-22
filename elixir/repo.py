@@ -18,7 +18,6 @@
 
 """Access to the Git repositories"""
 
-import os
 import subprocess
 from threading import local
 
@@ -102,7 +101,7 @@ def get_blob(repo_dir, hash):
 
 def _git_at(repo_dir, tag, path, *args):
     """Empty if the path, which starts with a slash, does not exist"""
-    return try_git(repo_dir, *args, os.fsencode(tag) + b":" + os.fsencode(path[1:]))
+    return try_git(repo_dir, *args, f"{tag}:{path[1:]}".encode())
 
 
 def get_file(repo_dir, tag, path):
